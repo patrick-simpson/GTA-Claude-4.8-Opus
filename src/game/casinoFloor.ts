@@ -20,6 +20,7 @@ import { save } from './save';
 import { myName, nameText } from '../net/names';
 import { CS } from '../world/casinoSite';
 import { CASINO_LAYOUT, type CasinoKind, type CasinoSeatDef } from '../world/casinoInterior';
+import { registerCasinoGames } from './casino';
 
 export type { CasinoKind } from '../world/casinoInterior';
 
@@ -132,6 +133,7 @@ export class CasinoFloor {
   constructor(private readonly game: Game, private readonly idle: () => boolean) {
     for (const k of Object.keys(TITLE) as CasinoKind[]) if (k !== 'telnet') this.games.set(k, new Placeholder(k, TITLE[k]));
     this.games.set('telnet', new TelnetCard());
+    registerCasinoGames(this);
     this.back = document.createElement('div'); this.back.className = 'nl-back cf-back';
     const card = document.createElement('div'); card.className = 'nl-card cf-card';
     this.head = document.createElement('div'); this.head.className = 'cf-head';
