@@ -30,6 +30,8 @@ import { CURB, RAMPS, SIDEWALK, type Block, type District, type Lot, type Rect }
 import { CONTAINER_UV, FENCE_UV, KIT_M } from './textures';
 import { RNG, clamp, lerp } from '../core/util';
 import { HQ, HQ_SOLIDS, SpeedScanHQ } from './speedscanHQ';
+import { Casino } from './casino';
+import { CS } from './casinoSite';
 
 const INK = 0x14213d, BONE = 0xf2e8cf, VERM = 0xe4572e, MUST = 0xf0a202, TEAL = 0x2a9d8f;
 const STONE = 0xd8cfba, IRON = 0x2e3338, CONC = 0xb7b2a6, HEDGE = 0x5d7d4c, BRICK = 0xa8503a, VERDIGRIS = 0x4fa493;
@@ -118,6 +120,9 @@ class Builder {
   /** The block SpeedScan headquarters stands on (speedscanHQ.ts): its lots are not built here. */
   private hqBlock = -1;
   private hqDone = false;
+  /** The block across Bollard St from it, the Loose Change Lodge's (casino.ts): its lots are not built here either. */
+  private casinoBlock = -1;
+  private casinoDone = false;
   private dens: number;
   readonly beacons = [new Batch(), new Batch()];
   private nBeacon = 0;
@@ -438,6 +443,8 @@ class Builder {
   run(): void {
     const plan = this.game.plan;
     this.hqBlock = plan.blocks.findIndex((b) => b.district === 'downtown' && b.rect.x0 < HQ.x && b.rect.x1 > HQ.x && b.rect.z0 < HQ.z && b.rect.z1 > HQ.z);
+    const cx = CS.CX, cz = CS.CZ + 10;
+    this.casinoBlock = plan.blocks.findIndex((b) => b.district === 'downtown' && b.rect.x0 < cx && b.rect.x1 > cx && b.rect.z0 < cz && b.rect.z1 > cz);
     const pick = (name: string, d: District, x: number, z: number, pred?: (l: Lot) => boolean): void => {
       let best = -1, bd = Infinity;
       plan.lots.forEach((l, i) => {
@@ -492,6 +499,7 @@ class Builder {
   private downtown(L: LotCtx): void {
     const { rng, lot } = L;
     if (lot.block === this.hqBlock) { if (!this.hqDone) { this.hqDone = true; this.speedscan(L); } return; }
+    if (lot.block === this.casinoBlock) { if (!this.casinoDone) { this.casinoDone = true; this.casino(L); } return; }
     if (lot.interior) { this.court(L); return; }
     const r = inset(L.r, 1.2);
     switch (L.kind) {
@@ -664,6 +672,13 @@ class Builder {
     const br = L.block.rect, r = { x0: br.x0 + SIDEWALK, x1: br.x1 - SIDEWALK, z0: br.z0 + SIDEWALK, z1: br.z1 - SIDEWALK };
     this.site('speedscan', frameOf(r, 2), 2);
     this.site('tallest', frameOf(r, 2), 2);
+  }
+
+  /** The Loose Change Lodge takes block 45 (casinoSite.ts): the model is casino.ts's; here only what is solid, and the site. */
+  private casino(L: LotCtx): void {
+    Casino.solid((x0, z0, x1, z1, top, bottom = 0) => this.game.col.addBox(x0, z0, x1, z1, top, bottom));
+    const br = L.block.rect, r = { x0: br.x0 + SIDEWALK, x1: br.x1 - SIDEWALK, z0: br.z0 + SIDEWALK, z1: br.z1 - SIDEWALK };
+    this.site('casino', frameOf(r, 0), 0);
   }
 
   /** The summit of the skyline: four setbacks, a verdigris pyramid and a spire. */
@@ -1332,11 +1347,13 @@ export function buildBuildings(game: Game, mats: CityMaterials, parent: THREE.Gr
   builder.run();
   const lamps = builder.finish(group);
   const hq = new SpeedScanHQ(game, group, () => (mats.flat as THREE.MeshStandardMaterial).envMap ?? null);
+  const casino = new Casino(game, group, () => (mats.flat as THREE.MeshStandardMaterial).envMap ?? null);
   let t = 0, night = 0;
   return {
     // Two sets of warning lights taking turns, the way a real skyline never quite blinks in step.
     update(dt: number): void {
       hq.update(dt);
+      casino.update(dt);
       if (night < 0.02) return;
       t = (t + dt) % 2.6;
       lamps[0].visible = t < 1.1;
@@ -1345,6 +1362,7 @@ export function buildBuildings(game: Game, mats: CityMaterials, parent: THREE.Gr
     setNight(n: number): void {
       night = n;
       hq.setNight(n);
+      casino.setNight(n);
       if (n < 0.02) { lamps[0].visible = false; lamps[1].visible = false; }
     },
   };

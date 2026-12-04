@@ -13,6 +13,7 @@ import { mainlandLots, PLACE_FIX, type Door, type OLot } from './mainlandBuildin
 import { CAMPUS_BUILDINGS } from './dithersPlan';
 import { CIVIC } from './civicAssets';
 import { HQ } from './speedscanHQ';
+import { CS } from './casinoSite';
 import { STREETS_NEW } from './streets';
 import { RAILWAY } from './railway';
 import { groundAt, type CityPlan } from './plan';
@@ -67,6 +68,7 @@ function landmarks(): [string, Category, number, number, number, number][] {
     ['Quorum Square', 'leisure', 131, -1808, 0, 1],
     ['Dithers College', 'schools', -380.8, -2256.1, 0, 1],
     ['SpeedScan Headquarters', 'offices', HQ.x, HQ.z + 18, 0, 1],
+    ['Loose Change Lodge Casino & Hotel', 'leisure', CS.CX, CS.CZ + CS.PORTE.z0 - 1, 0, -1],
     ['Flounder Field Demolition Derby', 'leisure', -476, -70, -1, 0],
   ];
   return out;

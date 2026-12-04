@@ -18,6 +18,7 @@ import {
   type MainDistrict,
 } from './mainland';
 import { PD, pardonsStalls } from './pardonsSite';
+import { casinoStalls } from './casinoSite';
 import { STREETS_NEW, StreetGraph, type EdgeKind, type NodeControl } from './streets';
 import { StreetSurface } from './streetGround';
 
@@ -608,6 +609,8 @@ export class CityPlan {
         }
       }
     }
+    // The Loose Change Lodge's lot (casinoSite.ts), block 45: after the kerbs, so every kerb place keeps its number.
+    for (const s of casinoStalls()) this.parking.push(s);
   }
 
   // ── Queries ────────────────────────────────────────────────────────────────

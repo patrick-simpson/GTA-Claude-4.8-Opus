@@ -36,6 +36,7 @@ import { VOICE_CREDIT } from '../audio/voices';
 import { MAP_CREDIT, MUSIC_CREDIT } from '../core/credits';
 import { ACC, PAL_NAMES, SCALES, SUB_NAMES, type PalName } from '../core/access';
 import { PARDONS_AT, PARDONS_RED, radarPrefs } from './hud';
+import { CASINO_MAP } from '../world/casinoSite';
 import { cloud } from '../core/cloud';
 import { HIDEABLE, touchPrefs, type TouchSize } from './touch';
 import { Wardrobe } from './wardrobe';
@@ -656,6 +657,14 @@ export class Menu {
       c.font = `700 ${px}px "IBM Plex Mono", monospace`;
       const tw = c.measureText("PARDON'S SURPLUS & SALVAGE").width;
       text("PARDON'S SURPLUS & SALVAGE", X(PARDONS_AT.x) + r + 6 + tw / 2, Z(PARDONS_AT.z), px, PARDONS_RED, true, '"IBM Plex Mono", monospace', 700);
+    }
+    {
+      // The Loose Change Lodge (world/casino.ts): a green badge with a cent sign under its porte-cochere, its name beside it.
+      badge(CASINO_MAP.x, CASINO_MAP.z, CASINO_MAP.color, '¢', false, BONE);
+      const px = Math.max(10, Math.min(14, 11 + k * 3));
+      c.font = `700 ${px}px "IBM Plex Mono", monospace`;
+      const tw = c.measureText(CASINO_MAP.name).width;
+      text(CASINO_MAP.name, X(CASINO_MAP.x) + r + 6 + tw / 2, Z(CASINO_MAP.z), px, CASINO_MAP.color, true, '"IBM Plex Mono", monospace', 700);
     }
     // Businesses (world/business.ts): a dot in the kind's colour from a middling zoom, the name beside it close in.
     if (k >= 0.42) {
