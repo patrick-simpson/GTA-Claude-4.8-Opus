@@ -12,8 +12,9 @@
 // The materials draw the stone, timber grain, lap siding, standing seams and window light from world position, so the
 // model carries no textures but the occlusion atlas.
 //
-// Unit 2 (the interior) must know: the gaming floor CS.INTERIOR is empty and is filled by one blocking box
-// (`floorBox` in solid()) on every preset for now; the doorway (CS.DOOR) and the vestibule (CS.VEST) are open and walk-in.
+// Unit 2: the gaming floor is walk-in (casinoInterior.ts, its own kit file, fetched when the camera comes near); its
+// solids come from casinoLayout.json on every preset. Once the kit is live, the near level stops drawing the painted
+// glow of the inner glass at z = 4 and the centre mullion, so the real doors show.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -23,8 +24,9 @@ import { assets } from '../core/assets';
 import { loadTexture } from './mainStreetAssets';
 import { plantExtra } from './floraAssets';
 import { CS } from './casinoSite';
+import { CasinoInterior, CASINO_LAYOUT } from './casinoInterior';
 
-const U = { uNight: { value: 0 }, uTime: { value: 0 } };
+const U = { uNight: { value: 0 }, uTime: { value: 0 }, uKit: { value: 0 } };
 const NEAR1 = 95, NEAR2 = 300, LIT_FAR = 220;
 
 /** The lodge's shading: what each face is made of, from the alpha code (see casino.py), detail from world position. */
@@ -33,13 +35,13 @@ function lodgeMaterial(level: number, ao: THREE.Texture | null, offset = false):
   if (offset) { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; }
   if (ao) { ao.wrapS = ao.wrapT = THREE.ClampToEdgeWrapping; ao.channel = 1; m.aoMap = ao; m.aoMapIntensity = 1; }
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uNight = U.uNight;
+    sh.uniforms.uNight = U.uNight; sh.uniforms.uKit = U.uKit;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vCsP;\nvarying vec3 vCsN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCsP = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvCsN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uNight;
+        uniform float uNight; uniform float uKit;
         varying vec3 vCsP;
         varying vec3 vCsN;
         float csH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -54,6 +56,10 @@ function lodgeMaterial(level: number, ao: THREE.Texture | null, offset = false):
         float csAlong = csAn.x > csAn.z ? vCsP.z : vCsP.x;
         float csRough = 0.85, csMetal = 0.0, csLit = 0.0;
         vec3 csGlow = vec3(0.0);
+        ${level === 0 ? `if (uKit > 0.5 && abs(vCsP.z - ${(CS.CZ + CS.VEST.z1 - 0.04).toFixed(2)}) < 0.1 && abs(vCsP.x - ${CS.CX.toFixed(1)}) < 4.05
+            && (csCode == 9.0 || (abs(vCsP.x - ${CS.CX.toFixed(1)}) < 1.44 && vCsP.y < 2.58))) discard;
+        if (uKit > 0.5 && vCsN.y > 0.9 && vCsP.y < 0.25 && vCsP.x > ${(CS.CX + CS.INTERIOR.x0).toFixed(1)} && vCsP.x < ${(CS.CX + CS.INTERIOR.x1).toFixed(1)}
+            && vCsP.z > ${(CS.CZ + CS.INTERIOR.z0).toFixed(1)} && vCsP.z < ${(CS.CZ + CS.INTERIOR.z1).toFixed(1)}) discard;` : ''}
         if (csCode == 1.0) {
           // Stacked stone: courses 0.2-0.34 m, stones 0.35-0.9 m, each its own tone; recessed mortar.
           float y = vCsP.y * 3.6 + (csAn.y > 0.5 ? vCsP.z * 2.0 : 0.0);
@@ -159,11 +165,14 @@ export class Casino {
   private low: boolean;
   private mats: THREE.MeshStandardMaterial[] = [];
   private pools: THREE.MeshBasicMaterial | null = null;
+  /** The walk-in gaming floor (unit 2). */
+  readonly interior: CasinoInterior;
 
   constructor(private game: Game, parent: THREE.Object3D, private env: () => THREE.Texture | null) {
     this.low = game.quality.name === 'low';
     this.group.name = 'casino';
     parent.add(this.group);
+    this.interior = new CasinoInterior(game, this.group);
     // A few trees on the lot's strips and maples by the hotel, from the town's own tree kit.
     const green = [0x6f9a50, 0x82aa5a, 0x5e8b4b];
     const trees: [string, number, number][] = [
@@ -183,8 +192,8 @@ export class Casino {
     b(H.x0, H.z0 - 0.15, D.x0, V.z1, 11);
     b(D.x1, H.z0 - 0.15, H.x1, V.z1, 11);
     b(D.x0, H.z0 - 0.15, D.x1, V.z1, 11, D.h);
-    // floorBox: the gaming floor, solid until unit 2 builds the interior (CS.INTERIOR, the Telnet room CS.TELNET).
-    b(H.x0, V.z1, H.x1, H.z1 + 0.15, 11);
+    // The gaming floor (unit 2): its walls, ceiling, banks, tables, cage, bar and the Telnet Game Room (casinoLayout.json).
+    for (const [x0, z0, x1, z1, top, bottom] of CASINO_LAYOUT.solids) b(x0, z0, x1, z1, top, bottom);
     b(CS.HOTEL.x0, CS.HOTEL.z0, CS.HOTEL.x1, CS.HOTEL.z1, 20);
     for (const [px, pz] of CS.PIERS) b(px - 0.85, pz - 0.85, px + 0.85, pz + 0.85, CS.PORTE.eave);
     for (const cx of [-16, 16]) for (const s of [-2.75, 2.75]) b(cx + s - 0.3, -2.0, cx + s + 0.3, -1.4, 7);
@@ -197,6 +206,8 @@ export class Casino {
 
   update(dt: number): void {
     U.uTime.value = (U.uTime.value + dt) % 3600;
+    this.interior.update(dt);
+    U.uKit.value = this.interior.live ? 1 : 0;
     const env = this.env();
     for (const m of this.mats) if (m.envMap !== env) { m.envMap = env; m.envMapIntensity = 0.8; m.needsUpdate = true; }
   }

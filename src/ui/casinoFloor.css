@@ -1,0 +1,15 @@
+/* The Loose Change Lodge's game panel (game/casinoFloor.ts): the order card's look (nightPanel.css), wider and taller, so a
+   table game fits; on a phone it fills the screen. */
+.cf-back { z-index: 42; background: rgba(20, 8, 12, 0.42); }
+.cf-card { width: min(58em, calc(100% - 1.2em)); min-height: min(26em, calc(100% - 1.2em)); display: flex; flex-direction: column; }
+.cf-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.8em; flex-wrap: wrap; border-bottom: 3px solid var(--ink, #14213d); padding-bottom: 0.5em; margin-bottom: 0.6em; }
+.cf-right { display: flex; align-items: center; gap: 0.8em; }
+.cf-right .nl-wallet { font: 800 1.3em/1 var(--f-head, 'Arial Narrow', sans-serif); }
+.cf-body { flex: 1 1 auto; overflow: auto; }
+.cf-soon b { font: 800 1.4em/1.1 var(--f-head, 'Arial Narrow', sans-serif); text-transform: uppercase; letter-spacing: 0.04em; }
+.cf-fine { opacity: 0.7; font-size: 0.9em; }
+.cf-tgr .cf-crt { background: #030803; color: #4cff5a; font: 600 0.95em/1.35 'IBM Plex Mono', Consolas, monospace; padding: 0.7em 0.9em; border: 3px solid #2a2a22; text-shadow: 0 0 6px rgba(76, 255, 90, 0.6); white-space: pre-wrap; margin: 0 0 0.6em; }
+.cf-tgr a.nl-btn { text-decoration: none; display: inline-flex; align-items: center; }
+@media (max-width: 640px), (max-height: 480px) {
+  .cf-card { width: 100%; height: 100%; max-height: 100%; min-height: 0; border-width: 0; box-shadow: none; padding: 0.6em 0.8em; }
+}

@@ -41,6 +41,7 @@ import { Nightlife } from './nightlife';
 import { NightPanel } from '../ui/nightPanel';
 import { Civic } from './civic';
 import { CivicPanel } from '../ui/civicPanel';
+import { CasinoFloor } from './casinoFloor';
 import { TownProject } from './project';
 import { Shops } from './shops';
 import { Tutorial } from './tutorial';
@@ -120,6 +121,8 @@ export class ThingsToDo {
   readonly nightPanel: NightPanel;
   /** The Overdue Library, the Museum of Mild Curiosities and the Depot's ticket hall: walk-in rooms (fun queue 2, item 47). */
   readonly civic: Civic;
+  /** The Loose Change Lodge's seats and game panel (casinoFloor.ts). */
+  readonly casino: CasinoFloor;
   readonly civicPanel: CivicPanel;
   readonly shops: Shops;
   /** The optional first hour over the bridge to Tepid Falls, told by Lou (fun queue 2, item 36). */
@@ -176,6 +179,7 @@ export class ThingsToDo {
     this.nightPanel = new NightPanel(game, this.nightlife);
     this.civic = new Civic(game, () => this.busy === null);
     this.civicPanel = new CivicPanel(game, this.civic);
+    this.casino = new CasinoFloor(game, () => this.busy === null);
     this.delivery = new Delivery(game, this.markers, () => this.busy === null, (id) => this.setBusy(id));
     this.gigs = new Gigs(game, this.markers, () => this.busy === null, (id) => this.setBusy(id));
     this.plow = new Plow(game, this.markers, () => this.busy === null, (id) => this.setBusy(id));
@@ -304,6 +308,7 @@ export class ThingsToDo {
     this.nightPanel.update();
     this.civic.update(dt);
     this.civicPanel.update();
+    this.casino.update(dt);
     this.townsfolk.update(dt);
     this.crowd.update(dt);
     this.delivery.update(dt);
@@ -313,12 +318,12 @@ export class ThingsToDo {
     this.jobs.update(dt);
     this.gigs.update(dt, !!(this.delivery.prompt || this.jobs.prompt || this.plow.prompt));
     this.shops.update(dt);
-    this.fishing.update(dt, !!(this.missions.prompt || this.semester.prompt || this.heist.prompt || this.racing.prompt || this.pursuit.prompt || this.coop.prompt || this.delivery.prompt || this.jobs.prompt || this.plow.prompt || this.gigs.prompt || this.shops.prompt || this.stores.prompt || this.townsfolk.prompt || this.nightlife.prompt || this.civic.prompt));
+    this.fishing.update(dt, !!(this.missions.prompt || this.semester.prompt || this.heist.prompt || this.racing.prompt || this.pursuit.prompt || this.coop.prompt || this.delivery.prompt || this.jobs.prompt || this.plow.prompt || this.gigs.prompt || this.shops.prompt || this.stores.prompt || this.townsfolk.prompt || this.nightlife.prompt || this.civic.prompt || this.casino.prompt));
     this.tutorial.update(dt);
     const w = this.waypoint;
     if (w) this.markers.put(w.x, w.z, 'goal', 5, 30);
     this.markers.end();
-    this.say(this.missions.prompt ?? this.semester.prompt ?? this.heist.prompt ?? this.racing.prompt ?? this.pursuit.prompt ?? this.coop.prompt ?? this.delivery.prompt ?? this.plow.prompt ?? this.snow.prompt ?? this.jobs.prompt ?? this.gigs.prompt ?? this.shops.prompt ?? this.stores.prompt ?? this.events.prompt ?? this.project.prompt ?? this.nightlife.prompt ?? this.civic.prompt ?? this.townsfolk.prompt ?? this.fishing.prompt);
+    this.say(this.missions.prompt ?? this.semester.prompt ?? this.heist.prompt ?? this.racing.prompt ?? this.pursuit.prompt ?? this.coop.prompt ?? this.delivery.prompt ?? this.plow.prompt ?? this.snow.prompt ?? this.jobs.prompt ?? this.gigs.prompt ?? this.shops.prompt ?? this.stores.prompt ?? this.events.prompt ?? this.project.prompt ?? this.nightlife.prompt ?? this.civic.prompt ?? this.casino.prompt ?? this.townsfolk.prompt ?? this.fishing.prompt);
     // M or Tab (Back on a pad): straight to the map.
     if (g.input.eat('map')) { this.menu.tab = 0; g.setPaused(true); }
     const down = !(g.player.health > 0);

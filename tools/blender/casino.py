@@ -14,6 +14,9 @@
 #   casino_far.glb  cs_2, cs_lot and cs_lit_2: the whole file the phone preset fetches.
 #   casino_o.webp   ambient occlusion of cs_0 baked by Cycles (GPU) into one atlas: cs_0's only UV.
 #
+# Unit 2, the walk-in interior: `-- --interior` runs tools/blender/casino_interior.py's steps instead (its header lists
+# casino_kit.glb, casino_kit_l.webp and src/world/casinoLayout.json). It shares this file's helpers (Mesh, text_into).
+#
 # Frame: src/world/casinoSite.ts (CS): x east, y up from street level, z south, origin at world (CX, CZ); the front
 # wall is z = 0 facing north (-z). B() turns that into Blender's Z-up frame and the glTF exporter turns it back.
 #
@@ -811,6 +814,9 @@ def step_export():
 
 
 STEPS = [step_build, step_ao, step_bake, step_export]
+if '--interior' in FLAGS:
+    exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'casino_interior.py'), encoding='utf-8').read())
+    STEPS = INTERIOR_STEPS
 
 
 def tick():
