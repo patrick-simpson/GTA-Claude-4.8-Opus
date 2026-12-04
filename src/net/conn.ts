@@ -158,6 +158,24 @@ function forget(key: string): void {
   try { localStorage.removeItem(key); } catch { /* nothing was kept */ }
 }
 
+/**
+ * Casino unit 5b: where the Telnet Game Room's relay (server /telnet) may be, in the order to try: the main service
+ * this browser last learnt of (never looked up just for this), then the fixed addresses (the backup). With `?net=`
+ * (tests): only those LOCAL services. Socket base addresses, no path; empty when the service is off.
+ */
+export function relayBases(): string[] {
+  const plan = servicePlan();
+  const out: string[] = [];
+  let test = false;
+  try { test = new URLSearchParams(location.search).has('net'); } catch { /* no location */ }
+  if (!test) {
+    const m = load<{ u: string }>(KEY_MAIN);
+    if (m && isMainAddress(m.u)) out.push('wss' + m.u.slice(5));
+  }
+  for (const u of plan.urls) if (!out.includes(u)) out.push(u);
+  return out.map((u) => u.replace(/\/+$/, ''));
+}
+
 /** One address's pause: when it resumes, and when this browser may ask again (a little later). Both on this browser's clock. */
 interface Rest { resume: number; ask: number; }
 

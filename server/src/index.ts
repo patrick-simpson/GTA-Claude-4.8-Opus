@@ -23,6 +23,8 @@ import type { CityEnv } from './city';
 import { parseNameParam } from './room';
 import { MAIN_PUBLIC_KEY } from './mainkey';
 import { BODY_MAX as SAVE_BODY_MAX, SAVE_PATH, corsHeaders } from './saves';
+import { telnetRelay } from './telnet';
+import { TELNET_PATH } from './telnetLimits';
 import { MAIN_BODY_MAX, MAIN_CACHE_S, MAIN_MEMO_MS, MAIN_OVERDUE_MS, MAIN_STALE_MS, isRealKey, parseRegistration, verifyRegistration } from './where';
 
 export { City } from './city';
@@ -32,6 +34,8 @@ export interface Env extends CityEnv {
   CITY: DurableObjectNamespace;
   /** The cloud saves (savesDo.ts): one object, apart from the town. */
   SAVES: DurableObjectNamespace;
+  /** Local tests only (`wrangler dev --var`): the /telnet relay's fake BBS and short limits (telnetLimits.ts). */
+  TEST_TELNET?: string;
 }
 
 // ---- this isolate's memory (lost whenever Cloudflare recycles it; nothing depends on it surviving) ----
@@ -169,6 +173,12 @@ export default {
       if (request.method === 'POST') return registerMain(request, env, now);
       report(env, ctx);
       return plain(405, 'GET or POST\n');
+    }
+
+    // Casino unit 5b: the Telnet Game Room's live terminals (telnet.ts). Apart from the town: no version, no name, no seat.
+    if (url.pathname === TELNET_PATH) {
+      report(env, ctx);
+      return telnetRelay(request, env);
     }
 
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {

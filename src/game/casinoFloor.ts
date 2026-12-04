@@ -6,7 +6,8 @@
 // stands her up again.
 //
 // Game modules (units 3, 4, 5, 5b) implement CasinoGame and call casinoFloor.register(game); until then every kind
-// has a placeholder ("Opening soon"), and the Telnet Game Room's shows the warning card and a link to the real BBS.
+// has a placeholder ("Opening soon"); the Telnet Game Room's live terminal is casino/telnet.ts (TelnetCard below is its
+// stand-in if that module is ever left out).
 // Money goes through the player's purse and the save the way betting.ts does it (player.money, save.credit).
 // A finished play is reported with ctx.report(net); listeners added with onPlay() get it (unit 5's public board).
 // Local only: no protocol, no fact key.
@@ -53,8 +54,10 @@ export interface CasinoGame {
   close(): void;
   /** Each frame while open (animations). */
   update?(dt: number): void;
-  /** A key while open (desktop); return true if the game used it. Esc is the floor's. */
+  /** A key while open (desktop); return true if the game used it. Esc is the floor's, unless ownsEscape says otherwise. */
   key?(e: KeyboardEvent): boolean;
+  /** True while Esc belongs to the game (the live terminal sends it to the BBS); the Leave button still stands her up. */
+  ownsEscape?(): boolean;
 }
 
 /** A finished play, as the public board will show it: made-up name, game, net result. */
@@ -147,7 +150,7 @@ export class CasinoFloor {
       if (!this.seat) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-      if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); this.leave(); return; }
+      if (e.code === 'Escape' && !this.current?.ownsEscape?.()) { e.preventDefault(); e.stopImmediatePropagation(); this.leave(); return; }
       if (this.current?.key?.(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       // Keep the game's own keys (G, map, pause) from acting under the panel.
       e.stopImmediatePropagation();

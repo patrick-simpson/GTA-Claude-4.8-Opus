@@ -42,6 +42,8 @@ import type { FactValue, FullMsg } from '../../src/net/protocol.ts';
 import { Room, parseNameParam } from '../src/room.ts';
 import { BODY_MAX as SAVE_BODY_MAX, SAVE_PATH, corsHeaders, handleSave, newState } from '../src/saves.ts';
 import { FileBackend } from './savefile.ts';
+import { telnetCloseAll, telnetUpgrade } from './telnet.ts';
+import { TELNET_PATH } from '../src/telnetLimits.ts';
 import type { RoomEnv, RoomSocket } from '../src/room.ts';
 
 const HOST = '127.0.0.1';
@@ -231,6 +233,8 @@ server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
   socket.on('error', () => {});
   const origin = req.headers.origin;
   if (!isAllowedOrigin(typeof origin === 'string' ? origin : null)) return refuseUpgrade(socket, HTTP_BAD_ORIGIN, 'origin not allowed\n');
+  // Casino unit 5b: the Telnet Game Room's live terminals (telnet.ts). Apart from the town: no version, no name, no seat.
+  if ((req.url ?? '/').split('?')[0] === TELNET_PATH) return telnetUpgrade(req, socket, head);
   let q: URLSearchParams;
   try {
     q = new URL(req.url ?? '/', 'http://x').searchParams;
@@ -288,6 +292,7 @@ function stop(why: string): void {
   stopping = true;
   log(`stopping (${why}); ${joins} joins and ${messages} messages since the start`);
   room.wake(); // store any facts still waiting
+  telnetCloseAll();
   for (const ws of open) {
     try {
       ws.close(1001, 'restarting');

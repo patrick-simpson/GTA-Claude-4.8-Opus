@@ -229,3 +229,28 @@ A Cloudflare rate limiting rule on the hostname would be the defence if that eve
   nothing, so a town of one sleeps and costs nothing.
 - Stage 2 warning: a host World frame at 10 Hz adds 1,800 requests per town hour. Keep it ONE frame
   per tick for all cars.
+
+## /telnet relay (casino unit 5b: the Telnet Game Room's live terminals)
+
+`wss://<host>/telnet` bridges bytes between the game and ONE fixed telnet BBS, `brosil.io:24816`
+(`src/telnetLimits.ts`; the Worker side is `src/telnet.ts` with `cloudflare:sockets`, the Node home's
+is `home/telnet.ts` with `net.connect`). Apart from the town: no version, no name, no seat, no
+Durable Object, no `PROTOCOL_VERSION` change. Binary frames are the raw telnet stream both ways (the
+game answers the telnet negotiation itself); the relay's own notes are small JSON text frames
+(`open`, `busy`, `down`, `idle`, `time`, `end`). Text from the game is ignored.
+
+- No open proxy: host and port are constants; nothing the caller sends picks a destination. The
+  operator-only test override (`PC_TELNET_TEST` / `wrangler dev --var TEST_TELNET`) can only point at
+  127.0.0.1.
+- Same Origin rule as the town (`isAllowedOrigin`): 403 otherwise.
+- At most 4 sessions at once per running service: exact on the Node home (one process); on the
+  Worker a module counter, so per isolate (two isolates in two data centres could each hold 4).
+  A fifth caller gets a socket that says `busy` and closes (4101).
+- Cut after 10 minutes with nothing typed (4103), and at 30 minutes whatever (4104). The BBS must
+  answer within 10 s. Frames from the game over 4 KiB close the socket.
+- Either side closing closes the other. Nothing is logged or stored.
+- Test: `node test/telnet.mjs` (Node home) and `node test/telnet.mjs --worker` (wrangler dev), against
+  a fake telnet server on this computer; they never contact the real BBS.
+- Going live: redeploy the Worker (the manual workflow above; wrangler.toml is unchanged, no new
+  migration) and let the mini PC self-update. Until then the game says the relay can't be reached and
+  offers the BBS's own page in a new tab.
