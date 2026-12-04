@@ -935,6 +935,153 @@
    },
    "shake": 0.15,
    "shutter": 0.2
+  },
+  {
+   "id": "O1_aerial",
+   "dur": 0.125,
+   "still": true,
+   "look": "aerial",
+   "query": "season=summer",
+   "radius": 4000,
+   "move": "overhead still: high aerial over downtown and the SpeedScan tower, the Perpetual Bridge and the mainland beyond, late afternoon",
+   "setup": "g.stage(4); g.game.sky.ask(17.2, 'clear', true); g.teleport(27, 110, 3.14); /* overhead stills: the game culls by distance from the camera; an aerial needs everything, so lift every limit before the export */ g.game.quality.drawDist = 30000; const seenO = new Set(); const lift = (o, d) => { if (!o || typeof o !== 'object' || seenO.has(o)) return; seenO.add(o); if (Array.isArray(o.nearOnly)) for (const n of o.nearOnly) n.lim = 1e9; if (o.field && o.field.kinds) { const f = o.field; f.drawDist = 30000; for (const k of f.kinds) { k.cast = 30000; k.imp = null; } f.last.set(1e9, 0, 0); } if (o.cullAt && o.cullAt.set) o.cullAt.set(1e9, 0, 0); if (o.lastPos && o.lastPos.set) o.lastPos.set(1e9, 0, 0); if (d > 0) { if (Array.isArray(o.parts)) for (const p of o.parts) lift(p, d - 1); if (!o.isObject3D && !o.isVector3) for (const k of Object.keys(o)) { const v = o[k]; if (v && typeof v === 'object' && !Array.isArray(v) && !v.isObject3D && !ArrayBuffer.isView(v)) lift(v, d - 1); } } }; lift(g.game, 2); console.log('promo: lifted ' + seenO.size);",
+   "wait": 15000,
+   "warm": 1,
+   "cam": {
+    "keys": [
+     {
+      "t": 0,
+      "pos": [
+       -470,
+       700,
+       1380
+      ],
+      "at": [
+       27,
+       190,
+       -20
+      ],
+      "fov": 46
+     },
+     {
+      "t": 1,
+      "pos": [
+       -470,
+       700,
+       1380
+      ],
+      "at": [
+       27,
+       190,
+       -20
+      ],
+      "fov": 46
+     }
+    ]
+   },
+   "lookOverrides": {
+    "sun_az": 255,
+    "sun_elev": 22
+   },
+   "shutter": 0.01,
+   "shake": 0
+  },
+  {
+   "id": "O2_harbour",
+   "dur": 0.125,
+   "still": true,
+   "look": "aerial_golden",
+   "query": "season=summer",
+   "radius": 2600,
+   "move": "overhead still: steep oblique over Dock Seven, the Strand and Pelican Pier at golden hour",
+   "setup": "g.stage(4); g.game.sky.ask(17.6, 'clear', true); g.teleport(27, 110, 3.14); /* overhead stills: the game culls by distance from the camera; an aerial needs everything, so lift every limit before the export */ g.game.quality.drawDist = 30000; const seenO = new Set(); const lift = (o, d) => { if (!o || typeof o !== 'object' || seenO.has(o)) return; seenO.add(o); if (Array.isArray(o.nearOnly)) for (const n of o.nearOnly) n.lim = 1e9; if (o.field && o.field.kinds) { const f = o.field; f.drawDist = 30000; for (const k of f.kinds) { k.cast = 30000; k.imp = null; } f.last.set(1e9, 0, 0); } if (o.cullAt && o.cullAt.set) o.cullAt.set(1e9, 0, 0); if (o.lastPos && o.lastPos.set) o.lastPos.set(1e9, 0, 0); if (d > 0) { if (Array.isArray(o.parts)) for (const p of o.parts) lift(p, d - 1); if (!o.isObject3D && !o.isVector3) for (const k of Object.keys(o)) { const v = o[k]; if (v && typeof v === 'object' && !Array.isArray(v) && !v.isObject3D && !ArrayBuffer.isView(v)) lift(v, d - 1); } } }; lift(g.game, 2); console.log('promo: lifted ' + seenO.size);",
+   "wait": 15000,
+   "warm": 1,
+   "cam": {
+    "keys": [
+     {
+      "t": 0,
+      "pos": [
+       640,
+       900,
+       800
+      ],
+      "at": [
+       250,
+       0,
+       360
+      ],
+      "fov": 42
+     },
+     {
+      "t": 1,
+      "pos": [
+       640,
+       900,
+       800
+      ],
+      "at": [
+       250,
+       0,
+       360
+      ],
+      "fov": 42
+     }
+    ]
+   },
+   "lookOverrides": {
+    "sun_az": 262,
+    "sun_elev": 10
+   },
+   "shutter": 0.01,
+   "shake": 0
+  },
+  {
+   "id": "O3_night",
+   "dur": 0.125,
+   "still": true,
+   "look": "aerial_night",
+   "query": "season=summer",
+   "radius": 4000,
+   "move": "overhead still: the O1 aerial at night, windows and lamps on, stink lines glowing",
+   "setup": "g.stage(4); g.game.sky.ask(21.6, 'clear', true); g.teleport(27, 110, 3.14); /* overhead stills: the game culls by distance from the camera; an aerial needs everything, so lift every limit before the export */ g.game.quality.drawDist = 30000; const seenO = new Set(); const lift = (o, d) => { if (!o || typeof o !== 'object' || seenO.has(o)) return; seenO.add(o); if (Array.isArray(o.nearOnly)) for (const n of o.nearOnly) n.lim = 1e9; if (o.field && o.field.kinds) { const f = o.field; f.drawDist = 30000; for (const k of f.kinds) { k.cast = 30000; k.imp = null; } f.last.set(1e9, 0, 0); } if (o.cullAt && o.cullAt.set) o.cullAt.set(1e9, 0, 0); if (o.lastPos && o.lastPos.set) o.lastPos.set(1e9, 0, 0); if (d > 0) { if (Array.isArray(o.parts)) for (const p of o.parts) lift(p, d - 1); if (!o.isObject3D && !o.isVector3) for (const k of Object.keys(o)) { const v = o[k]; if (v && typeof v === 'object' && !Array.isArray(v) && !v.isObject3D && !ArrayBuffer.isView(v)) lift(v, d - 1); } } }; lift(g.game, 2); console.log('promo: lifted ' + seenO.size);",
+   "wait": 15000,
+   "warm": 1,
+   "cam": {
+    "keys": [
+     {
+      "t": 0,
+      "pos": [
+       -470,
+       700,
+       1380
+      ],
+      "at": [
+       27,
+       190,
+       -20
+      ],
+      "fov": 46
+     },
+     {
+      "t": 1,
+      "pos": [
+       -470,
+       700,
+       1380
+      ],
+      "at": [
+       27,
+       190,
+       -20
+      ],
+      "fov": 46
+     }
+    ]
+   },
+   "lookOverrides": {},
+   "shutter": 0.01,
+   "shake": 0
   }
  ]
 }

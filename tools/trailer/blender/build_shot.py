@@ -568,6 +568,9 @@ try:
         step('grass', grounds=len(grounds), marked=ng)
     fx.apply(shot_def, anim, L, cam_pts, step)
     look.camera_look(cam, L, shake=float(shot_def.get('shake', 0.6)), focus=shot_def.get('focus'))
+    if L.get('aerial'):
+        import aerial      # overhead stills: real sea, shoreline, patchy ground (aerial.py)
+        aerial.apply(L, shot_def, step)
     look.color_and_comp(L)
     engine = str(A.get('engine', 'CYCLES')).upper()
     look.render_settings('CYCLES' if engine == 'CYCLES' else 'EEVEE', samples=int(A['samples']) if 'samples' in A else None, shutter=float(shot_def.get('shutter', 0.3)))

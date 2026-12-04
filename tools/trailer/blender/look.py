@@ -64,6 +64,23 @@ LOOKS = {
                       sky_strength=0.0, haze=0.0, haze_color=(0.78, 0.84, 1.0), haze_aniso=0.6,
                       wet=1.0, night=1.0, lamps=True, exposure=1.3, look='Medium High Contrast', bloom=0.7,
                       mist=None, grass=False, fstop=4.0, ambient=(0.035, 0.055, 0.11, 0.3), lamp_elev=45.0, sun_color=(0.62, 0.74, 1.0)),
+    # Overhead stills (aerial.py: real sea, shoreline, patchy ground). Late afternoon from 700 m: long clear shadows,
+    # haze building to the horizon (haze_D: the mist pass runs out to the far hills).
+    'aerial': dict(aerial=True, haze_lum=1.1, sun_elev=20.0, sun_az=None, sun_strength=4.6, sun_angle=0.55, aerosol=1.8, air=1.0, ozone=1.0,
+                   sky_strength=0.30, haze=0.00006, haze_D=200000.0, haze_far=(2500.0, 9000.0, 0.55), haze_sky=0.8, lens_distort=0.0, lens_disp=0.0015, vignette=1.0, haze_color=(0.80, 0.88, 1.0), haze_aniso=0.7,
+                   wet=0.0, night=0.0, lamps=False, exposure=-1.0, look='High Contrast', bloom=0.35, stink=9.0,
+                   mist=None, grass=False, fstop=16.0, fill=0.12),
+    # The same at golden hour: low warm sun, the haze lit gold.
+    'aerial_golden': dict(aerial=True, haze_lum=1.3, sun_elev=10.0, sun_az=None, sun_strength=4.4, sun_angle=0.6, aerosol=2.4, air=1.0, ozone=1.0,
+                          sky_strength=0.24, haze=0.00005, haze_D=200000.0, haze_far=(2500.0, 9000.0, 0.55), haze_sky=0.8, lens_distort=0.0, lens_disp=0.0015, vignette=1.0, haze_color=(1.0, 0.84, 0.66), haze_aniso=0.7,
+                          wet=0.0, night=0.0, lamps=False, exposure=-0.2, look='High Contrast', bloom=0.4,
+                          mist=None, grass=False, fstop=16.0, fill=0.1),
+    # The same at night: every street lamp is a real light (the light tree copes), windows lit, a moonlit sea.
+    'aerial_night': dict(aerial=True, haze_lum=0.01, sun_elev=-12.0, sun_az=None, sun_strength=0.26, sun_angle=1.5, aerosol=1.0, air=1.0, ozone=1.0,
+                         sky_strength=0.0, haze=0.0, haze_color=(0.78, 0.84, 1.0), haze_aniso=0.5,
+                         wet=0.15, night=1.0, lamps=True, lamp_max=4000, lamp_dist=1e9, lamp_gain=4.0, win_lit=0.6, exposure=0.5, look='Medium High Contrast', bloom=0.6,
+                         mist=None, grass=False, fstop=16.0, ambient=(0.035, 0.06, 0.13, 1.5), lamp_elev=40.0, sun_color=(0.62, 0.74, 1.0),
+                         stars=True, sea_rough0=0.05, sea_rough1=0.2, lens_distort=0.0, lens_disp=0.0015, vignette=1.0),
 }
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -173,7 +190,7 @@ def classify(path, info, obname):
         return 'drop'
     leaf = p.split('/')[-1]
     # (By the leaf name: 'riverfront-models' are the mills, not the river.)
-    if leaf == 'sea' or 'pond' in leaf or (leaf.startswith('river') and 'front' not in leaf) or 'water' in leaf:
+    if leaf == 'sea' or 'pond' in leaf or (leaf.startswith('river') and 'front' not in leaf) or ('water' in leaf and 'breakwater' not in leaf):
         return 'water'
     if 'falls' in p:
         # The game's falls sheets cover the whole rapids: as foam they read as snow; as river water they read right.
@@ -316,7 +333,7 @@ def enhance(mat, info, cls, L, ctx):
             vor = nb.n('ShaderNodeTexVoronoi'); vor.inputs['Scale'].default_value = 0.42
             nb.link(pos, vor.inputs['Vector'])
             vs = nb.n('ShaderNodeSeparateColor'); nb.link(vor.outputs['Color'], vs.inputs[0])
-            lit = nb.math('GREATER_THAN', vs.outputs[0], 0.45)
+            lit = nb.math('GREATER_THAN', vs.outputs[0], L.get('win_lit', 0.45))
             tint = nb.mixc(vs.outputs[1], (1.0, 0.62, 0.32, 1), (1.0, 0.85, 0.65, 1))
             P.inputs['Emission Strength'].default_value = 1.0
             ew = nb.math('MULTIPLY', nb.math('MULTIPLY', nb.math('MAXIMUM', alpha_win, nb.math('GREATER_THAN', blue, 0.5)), lit), 2.2 * night)
@@ -1015,7 +1032,7 @@ def color_and_comp(L):
     if L.get('haze', 0) > 0 and L.get('haze_mode', 'comp') == 'comp':
         # Aerial haze from the mist pass (depth), not a volume: the same fade with distance at a fraction of the cost.
         # (Shots that need light shafts or beams keep the real volume: haze_mode 'volume'.)
-        D = 4000.0
+        D = float(L.get('haze_D', 4000.0))      # aerial looks see farther (haze_D)
         w = sc.world
         if w:
             w.mist_settings.start = 0.0; w.mist_settings.depth = D; w.mist_settings.falloff = 'LINEAR'
@@ -1033,6 +1050,12 @@ def color_and_comp(L):
             print('mist denoise skipped:', e)
         ex = nb.math('EXPONENT', nb.math('MULTIPLY', mist, -D * L['haze'] * L.get('haze_k', 1.0)))
         fac = nb.math('SUBTRACT', 1.0, ex)
+        if L.get('haze_far'):
+            # Aerial looks: the far distance (metres: from, to, strength) closes in faster than the near, as it does from
+            # the air, so the hills on the horizon are pale shapes while the city under the camera stays clear.
+            f0, f1, fs = L['haze_far']
+            extra = nb.maprange(mist, f0 / D, f1 / D, 0.0, fs, smooth=True)
+            fac = nb.math('SUBTRACT', 1.0, nb.math('MULTIPLY', nb.math('SUBTRACT', 1.0, fac), nb.math('SUBTRACT', 1.0, extra)))
         if L.get('haze_sky') is not None:
             # Fog looks: the sky keeps a fixed share (the fog bank is not infinitely deep). Not for thin haze: an edge
             # pixel's blended depth must fall between its two neighbours' or foreground objects get a fringe.
@@ -1045,7 +1068,7 @@ def color_and_comp(L):
         img = sock(mxh.outputs, 'Result', 'RGBA')
     nb.link(img, gl.inputs['Image']); img = gl.outputs['Image']
     ld = nb.n('CompositorNodeLensdist')
-    setin(ld, 'Distortion', [-0.006]); setin(ld, 'Dispersion', [0.012])
+    setin(ld, 'Distortion', [L.get('lens_distort', -0.006)]); setin(ld, 'Dispersion', [L.get('lens_disp', 0.012)])
     nb.link(img, ld.inputs['Image']); img = ld.outputs['Image']
     # Vignette: an elliptical mask, blurred, multiplied in.
     try:
@@ -1055,7 +1078,7 @@ def color_and_comp(L):
         setin(bl, 'Size', [(220, 220)])
         nb.link(em.outputs[0], bl.inputs['Image'])
         mr = nb.n('CompositorNodeMapRange')
-        setin(mr, 'To Min', [0.72])
+        setin(mr, 'To Min', [L.get('vignette', 0.72)])
         nb.link(bl.outputs[0], mr.inputs[0])
         mx = nb.n('CompositorNodeMixRGB') if hasattr(bpy.types, 'CompositorNodeMixRGB') else nb.n('ShaderNodeMix', data_type='RGBA', blend_type='MULTIPLY')
         if mx.bl_idname == 'CompositorNodeMixRGB':
