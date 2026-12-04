@@ -101,6 +101,8 @@ export class Player implements PlayerApi {
   readonly person: Person;
   /** performance.now() until which the courtesy cab is free (set when she comes back from a death). */
   freeCabUntil = 0;
+  /** Set by whatever has sat her down (the casino's seats): no walking, no gravity, no falls while it is on. */
+  atTable = false;
   health = 100;
   armor = 0;
   money = START_MONEY;
@@ -389,7 +391,7 @@ export class Player implements PlayerApi {
     if (this.mode !== 'drive') this.person.visible = !this.game.cam.tooClose;
 
     switch (this.mode) {
-      case 'foot': this.onFoot(dt); break;
+      case 'foot': if (this.atTable) { this.vx = this.vy = this.vz = 0; this.grounded = true; this.airT = 0; } else this.onFoot(dt); break;
       case 'enter': this.toDoor(dt); break;
       case 'drive': this.driving(dt); break;
       case 'ride': if (!this.rideCar) this.mode = 'foot'; else if (this.game.input.hit('enter') && (!this.rideHold || this.rideHold())) { this.game.input.eat('enter'); this.exit(); } break;

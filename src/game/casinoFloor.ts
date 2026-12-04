@@ -168,6 +168,7 @@ export class CasinoFloor {
     if (this.seat) {
       if (g.state !== 'play' || p.health <= 0) { this.leave(); return; }
       const s = this.seat, per = p.person;
+      p.atTable = true;
       per.x = s.x; per.z = s.z; per.h = s.h; per.y = CS.FLOOR + (s.pose === 'sit' ? s.y - 0.03 : 0);
       per.pose = s.pose; per.bench = s.pose === 'sit'; per.speed = 0;
       // At a machine or a terminal the camera looks over her shoulder at a screen: she steps out of the picture.
@@ -202,6 +203,7 @@ export class CasinoFloor {
     const g = this.game, p = g.player;
     this.standAt = { x: p.x, z: p.z, h: s.h };
     this.seat = s; this.stats.sat++;
+    p.atTable = true;
     const c = s.cam;
     g.view = { pos: new THREE.Vector3(c[0], c[1], c[2]), target: new THREE.Vector3(c[3], c[4], c[5]) };
     g.input.unlock(); g.input.setEnabled(false);
@@ -223,6 +225,7 @@ export class CasinoFloor {
     this.body.innerHTML = '';
     this.back.classList.remove('on');
     const g = this.game, per = g.player.person;
+    g.player.atTable = false;
     if (g.view) g.view = null;
     per.pose = 'stand'; per.bench = false; per.visible = true;
     // Step back from the seat, away from what she faced.
