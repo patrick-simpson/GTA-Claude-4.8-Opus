@@ -10,7 +10,7 @@
 //
 // Rules (all shown on the button): no cab for the wanted (heat above 0), during a mission, job or race (todo.busy),
 // from the water, in the air, mid-ragdoll, as a passenger, in a boat or on the train, to a street the bridge stage has
-// not opened, or to where she already is. The fare is $5 and $1 for every 100 m, capped at $60; kid mode rides free.
+// not opened, or to where she already is. The fare is $5 and $1 for every 100 m, capped at $60; kid mode rides free, and so does anybody for 5 minutes after a death (Player.freeCabUntil).
 //
 // Other screens: her person and car simply jump (net/remote.ts already takes a far move at once), and PlayerEvent.Cab
 // (22) makes the taxi-drop puff where they vanished and where they appear.
@@ -107,9 +107,15 @@ export class Cab {
   get active(): boolean { return this.phase !== 0; }
 
   fareTo(d: Dest): number {
-    if (kid.on) return 0;
     const p = this.game.player;
+    if (kid.on || this.graceLeft() > 0) return 0;
     return Math.min(FARE_CAP, FARE_BASE + Math.floor((Math.hypot(d.x - p.x, d.z - p.z) * FARE_PER_100M) / 100));
+  }
+
+  /** Seconds of the after-death free ride left (0 when none). */
+  graceLeft(): number {
+    const until = (this.game.player as { freeCabUntil?: number }).freeCabUntil ?? 0;
+    return Math.max(0, (until - performance.now()) / 1000);
   }
 
   /** The street nearest the destination, on the island (the old grid) or the mainland (plan.streets); closed ones do not count. */
@@ -155,7 +161,9 @@ export class Cab {
   label(d: Dest): { text: string; ok: boolean } {
     const s = this.status(d);
     if (!s.ok) return { text: s.why, ok: false };
-    return { text: s.fare === 0 ? 'Travel there, free' : `Travel there, ${money(s.fare)}`, ok: true };
+    const g = Math.ceil(this.graceLeft());
+    const free = g > 0 && !kid.on ? `Travel there, free (${Math.floor(g / 60)}:${String(g % 60).padStart(2, '0')} left)` : 'Travel there, free';
+    return { text: s.fare === 0 ? free : `Travel there, ${money(s.fare)}`, ok: true };
   }
 
   /** Book the transfer. Returns the refusal, or '' when the cab is on its way. A paused game is resumed first. */

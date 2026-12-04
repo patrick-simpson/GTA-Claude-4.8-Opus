@@ -94,8 +94,13 @@ const LAST_WORDS = [
 
 type Mode = 'foot' | 'enter' | 'drive' | 'ride' | 'leave' | 'hoist' | 'tumble' | 'dead' | 'wash';
 
+/** After a death, the courtesy cab rides free for this long (ms of wall clock; owner, Dec 4). */
+export const FREE_CAB_MS = 5 * 60000;
+
 export class Player implements PlayerApi {
   readonly person: Person;
+  /** performance.now() until which the courtesy cab is free (set when she comes back from a death). */
+  freeCabUntil = 0;
   health = 100;
   armor = 0;
   money = START_MONEY;
@@ -996,6 +1001,7 @@ export class Player implements PlayerApi {
       if (sh) {
         this.put(sh.x, sh.z, Math.atan2(sh.x - ox, sh.z - oz));
         if (this.washKind === 'drown') {
+          this.graceCab();
           const bill = Math.floor(this.money * FISH_FEE);
           this.money -= bill;
           g.hud.toast(bill > 0 ? `The Harbor Authority fished you out and billed you ${money(bill)}. Dripping is not covered.` : 'The Harbor Authority fished you out and found nothing to bill.', 6);
@@ -1007,6 +1013,7 @@ export class Player implements PlayerApi {
         const bill = Math.floor(this.money * 0.1);
         this.money -= bill;
         g.hud.toast(bill > 0 ? `Mercy General billed you ${money(bill)}. They validated parking.` : 'Mercy General found nothing to bill. They validated parking anyway.', 6);
+        if (this.washKind === 'drown') this.graceCab();
       }
       this.mode = 'wash';
       this.veil = 1;
@@ -1039,7 +1046,14 @@ export class Player implements PlayerApi {
     g.hud.toast(bill > 0
       ? `Mercy General billed you ${money(bill)}. They validated parking.`
       : 'Mercy General found nothing to bill. They validated parking anyway.', 6);
+    this.graceCab();
     g.cam.snap();
+  }
+
+  /** Back from a death: five minutes of free courtesy-cab rides, told on screen. */
+  private graceCab(): void {
+    this.freeCabUntil = performance.now() + FREE_CAB_MS;
+    this.game.hud.toast('Condolences from the Calamity Courtesy Cab: fast travel is FREE for the next 5 minutes. Open the map and pick a place.', 8);
   }
 
   /** Stand her at ground level at (x, z), or afloat if that is open water. */
