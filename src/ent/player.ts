@@ -207,7 +207,7 @@ export class Player implements PlayerApi {
    * from, if anywhere. Nothing grows back: health returns at Mercy General.
    */
   hurt(amount: number, from?: { x: number; z: number } | null): void {
-    if (amount <= 0 || this.mode === 'dead' || this.mode === 'wash' || kid.on) return;
+    if (amount <= 0 || this.mode === 'dead' || this.mode === 'wash' || kid.on || this.atTable) return;
     this.damage(amount);
     this.hurtT = this.game.time; this.hurtAmount = amount;
     this.hurtFrom = from ? headingOf(from.x - this.x, from.z - this.z) : NaN;
@@ -348,7 +348,8 @@ export class Player implements PlayerApi {
   /** Take damage: armor first, then health. Death is noticed on the next update. */
   damage(amount: number): void {
     // Kid-friendly mode (core/kid.ts): knocked over, dusted off, never hurt.
-    if (amount <= 0 || this.mode === 'dead' || kid.on) return;
+    // Sat at a casino table (game/casinoFloor.ts): nothing reaches her until she stands up.
+    if (amount <= 0 || this.mode === 'dead' || kid.on || this.atTable) return;
     const a = Math.min(this.armor, amount);
     this.armor -= a;
     this.health = Math.max(0, this.health - (amount - a));
@@ -358,7 +359,7 @@ export class Player implements PlayerApi {
 
   /** Throw her to the ground with a velocity. She slides to a stop and gets up on her own. */
   knockDown(vx: number, vz: number, vy = 2.2, car: { vx: number; vz: number } | null = null): void {
-    if (this.car || this.rideCar || this.mode === 'dead') return;
+    if (this.car || this.rideCar || this.mode === 'dead' || this.atTable) return;
     this.vx = vx; this.vz = vz;
     if (vy > 0 || !this.grounded) { this.vy = vy; this.grounded = false; }
     this.mode = 'tumble';

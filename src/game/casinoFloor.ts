@@ -132,6 +132,7 @@ export class CasinoFloor {
   private standAt: { x: number; z: number; h: number } | null = null;
   private pushed = false;
   private cashShown = NaN;
+  private leaveShown = '';
 
   constructor(private readonly game: Game, private readonly idle: () => boolean) {
     for (const k of Object.keys(TITLE) as CasinoKind[]) if (k !== 'telnet') this.games.set(k, new Placeholder(k, TITLE[k]));
@@ -177,7 +178,7 @@ export class CasinoFloor {
       // At a machine or a terminal the camera looks over her shoulder at a screen: she steps out of the picture.
       if (CLOSE_UP.includes(s.kind)) per.visible = false;
       this.current?.update?.(dt);
-      if (g.player.money !== this.cashShown) this.drawHead();
+      if (g.player.money !== this.cashShown || this.leaveLabel() !== this.leaveShown) this.drawHead();
       return;
     }
     if (p.vehicle || p.health <= 0 || !this.idle()) return;
@@ -270,12 +271,16 @@ export class CasinoFloor {
     };
   }
 
+  /** The Leave button's words: while a game keeps Esc for itself (the live BBS terminal) the button is the only way out. */
+  private leaveLabel(): string { return this.current?.ownsEscape?.() ? 'Hang up &amp; leave' : 'Leave &middot; Esc'; }
+
   private drawHead(): void {
     const s = this.seat;
     if (!s) return;
     this.cashShown = this.game.player.money;
+    this.leaveShown = this.leaveLabel();
     this.head.innerHTML = `<div><h2>${esc(TITLE[s.kind])}</h2><div class="nl-sub">${esc(s.title)} &middot; Loose Change Lodge</div></div>
-      <div class="cf-right"><span class="nl-wallet">${esc(money(Math.floor(this.game.player.money)))}</span><button class="nl-btn alt" data-a="leave">Leave &middot; Esc</button></div>`;
+      <div class="cf-right"><span class="nl-wallet">${esc(money(Math.floor(this.game.player.money)))}</span><button class="nl-btn alt" data-a="leave">${this.leaveShown}</button></div>`;
   }
 
   /** For the tests. */
