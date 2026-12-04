@@ -40,6 +40,7 @@ import { Net } from '../net/index';
 import { Emotes } from '../game/emotes';
 import { Chat } from '../game/chat';
 import { Leaderboard } from '../game/leaderboard';
+import { CasinoBoard } from '../game/casinoBoard';
 import { Rentals } from '../world/rentals';
 import { Photo } from '../fx/photo';
 import { Spectate } from '../fx/spectate';
@@ -95,6 +96,8 @@ export class Game {
   chat!: Chat;
   /** Multiplayer stage 1 (src/net/): the other players in town, drawn only. */
   net!: Net;
+  /** Casino unit 5: the public board (game/casinoBoard.ts). */
+  casinoBoard!: CasinoBoard;
   /** Systems from later milestones plug in here until they earn a named slot. Updated after the world, while running. */
   readonly systems: { update(dt: number): void }[] = [];
 
@@ -231,6 +234,7 @@ export class Game {
     this.systems.push((this.chat = new Chat(this))); // fun queue item 21: safe chat
     this.systems.push((this.christmas = new Christmas(this))); // fun queue item 17: the Christmas update (world/christmas.ts)
     this.systems.push((this.rentals = new Rentals(this))); // fun queue 2, item 9: Dithers Wheels and Riverside Rides
+    this.systems.push((this.casinoBoard = new CasinoBoard(this))); // casino unit 5: the public who-plays board
     this.systems.push(new Leaderboard(this)); // fun queue item 15: the town leaderboard (billboards, menu, town facts)
     this.photo = new Photo(this);
     this.spectate = new Spectate(this);

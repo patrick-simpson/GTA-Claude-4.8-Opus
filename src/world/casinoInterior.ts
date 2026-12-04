@@ -312,6 +312,9 @@ function litMaterial(instanced = false): THREE.MeshBasicMaterial {
   return m;
 }
 
+/** The one interior (made with the casino block), for unit 5's board; null until the block is built. */
+export let casinoInteriorRef: CasinoInterior | null = null;
+
 export class CasinoInterior {
   readonly group = new THREE.Group();
   /** The six CRT faces of the Telnet Game Room (index = layout crt i): give one a canvas texture with setCrtTexture. */
@@ -334,6 +337,7 @@ export class CasinoInterior {
 
   constructor(private game: Game, parent: THREE.Object3D) {
     this.group.name = 'casino-interior';
+    casinoInteriorRef = this;
     this.group.visible = false;
     this.crtGroup.name = 'casino-crts';
     parent.add(this.group);
