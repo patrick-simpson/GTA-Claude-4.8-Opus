@@ -236,3 +236,161 @@ Size: S under an hour, M a few hours, L a day. "Blender" = needs the laptop's Bl
   lay on the deck; the wash-up from the open sea is fine.
 - NOT DONE this round (budget): trains, buses, taxis/fast travel pictures, races/derby, shops/wardrobe, radio, police chases and the
   helicopter, fire and explosions; Blender items 14, 18 and the confetti floor on 34.
+
+---
+
+## H. Round 3 audit (Dec 5), the never-audited systems (unit 2, read-only)
+
+Method: scripted play, `?net=0&stage=4`, q=high, Chromium with `--mute-audio` (no sound), desktop 1280x720 and phone 360x640 / 844x390,
+day and night. Scripts `scratch/audit5/t1_train.mjs` (+`t1c`, `t1d`), `t2_bus.mjs`, `t3_police.mjs`, `t3b.mjs`, `t4_race.mjs`, `t5_derby.mjs`,
+`t6_radio.mjs`, `t7_ward.mjs`, `t8_fire.mjs`, `t9_chase.mjs`, `t10_phone.mjs`, `t11_overlap.mjs`; pictures `scratch/audit5/*.png` (about 45).
+Also run: `tools/travel/solo.mjs`, `tools/taxi/solo.mjs`, `tools/shops/solo.mjs` (+`--shots`), `tools/betting/solo.mjs` (all ALL PASS; text in
+`scratch/audit5/*_solo.txt`) and `tools/travel/shots.mjs`. Console: 0 errors in every run; the only warnings were the YouTube origin
+message from Claude FM and Chromium's powerPreference note (not the game's). No frame over 50 ms in a 10-minute train ride, a bus ride,
+a derby (max 14-16 ms) or a race; the hitches are listed below. Size: S under an hour, M a few hours, L a day. "Blender" = needs the laptop's Blender.
+Items are ranked, most visible to a player first. "Confidence" is said where my test could be the cause.
+
+1. **Riding the train, the camera is over the roof, not at a window.**  [M; Blender only if a real coach interior is wanted]
+   - Sees: after paying $3 and boarding, the picture is the outside of the coach from above and behind: a snowy roof filling the screen, the
+     rider herself only a head in one window at the bottom. Pressing V (the "window seat" view, `cab.stages` = 2) shows a flat roof strip and
+     the ground, still no windows, no seat back, no coach interior.
+   - Repro: `node scratch/audit5/t1_train.mjs` (boards the Depot, rides to Budget Gap), `t1d.mjs` presses V four times. Pictures
+     `tr_seat.png`, `tr_ride2.png`, `tr_seatview.png`, `tr_v1.png`.
+   - Cause: the seat is a 3 m "vehicle" (`sim/rail.ts:48`, `spec.length 3`) so the chase camera sits behind it but outside the shell, and the
+     `seat` rig in `fx/cabView.ts` (`RAIL_SEAT` 9700, `core/camera.ts:357` `cab.place`) does not move the eye inside the coach. Fix: put the
+     eye at the seat (`COACH_SEATS`, `world/coach.ts`) looking sideways out of the window, hide the roof when inside.
+
+2. **"Gull Heights Hairpins" can never be raced: it shares its start with "The Grand Tour".**  [S, no Blender]
+   - Sees: at the marker at (-600,-430) the prompt always offers "The Grand Tour" (par 5:00). The shorter race on the same spot never appears.
+   - Repro: `node scratch/audit5/t11_overlap.mjs` prints `[["Gull Heights Hairpins","The Grand Tour",0]]` (distance 0 m) and the prompt
+     `[G] Race: "The Grand Tour"` when standing on the Hairpins start.
+   - Cause: both `via` lists start at blocks that resolve to one point (`game/activities.ts:55,57`), and `race.ts:160-166`
+     keeps the last race in the list within `AT_M` (10 m). Fix: give the Tour a different start block, or offer a choice when two races overlap.
+
+3. **At the Depot platform the "Board the Budget Line" prompt is replaced by "Go in: Tepid Falls Depot".**  [S]
+   - Sees: standing at the middle of the platform (within about 6 m of the hall door) with the train in, the only prompt is `[G] Go in`. F
+     still boards, but nobody is told. Away from the door (12 m either side) the board prompt shows correctly.
+   - Repro: `scratch/audit5/t1c.mjs` prints for `u` = -24, -12, 0, 12, 24: prompt present, present, **empty (civic = "[G] Go in")**, present, present.
+     Picture `tr_platform.png` (train body and "Go in" only).
+   - Cause: `sim/rail.ts:216` blanks its own prompt whenever `todo.civic.prompt` is set. Fix: stack the two prompts, or show the board line when a train stands in.
+
+4. **Police respond very slowly and crawl.**  [M; confidence medium: my player stood still downtown, traffic was on]
+   - Sees: at heat 3 standing on Calamity Ave, the cruisers spawn 110-225 m away and, for 30 s, move at 3-7 m/s (the cap is 42); the first car
+     within 40 m of the player arrived after 87 s (`police.stats.arrivals = [[3, 87.2]]`). At heat 5, 30 s in, nearest cruiser 67 m and moving 0-13 m/s,
+     others 130-250 m. Nothing reaches a player who just waits in the snow. Unit counts (3 at level 3, 5 at level 5) and the helicopter at 5 are right.
+   - Repro: `node scratch/audit5/t3b.mjs` and `t3_police.mjs` (numbers per 5-15 s).
+   - Cause to check: unit `jam`/`stuck` counters (`police.ts` ~100-140 `Unit`), path following in `deploy()` (~975) and the traffic it queues behind;
+     the `PURSUERS`/`SPEED_CAP` tables at `police.ts:33-36` are fine, so the cars are being held up, not capped.
+
+5. **A cruiser stays out after the heat is gone.**  [S]
+   - Sees: after losing the police (level 0 within 60 s of a long jump: a chase can be lost, fine) one cruiser kept `units: 1`
+     at 281-293 m from the standing player, speed 3-6 m/s, for the 2 more minutes I watched (`t3b.mjs`, "flee 60" to "flee 180").
+   - Cause: the "taken away only when far off or out of sight" rule (`police.ts` header) never fires for a car that circles at a constant 285 m
+     (probably returning to the station on a long path). Fix: despawn at level 0 once unseen for N s.
+
+6. **Explosions at night read as orange smoke, not fire; the first fire costs a 215 ms hitch.**  [M; no Blender]
+   - Sees: a car at health 12 burns for 4.5 s then goes off: a ring of orange fuzzy puffs, no flash of light on the buildings, no scorch,
+     and 9 s later only a trickle of smoke. Frame times as the fire is lit: 62 ms then **215 ms** (first use of the fire emitter); later max 8-23 ms.
+   - Repro: `node scratch/audit5/t8_fire.mjs`; pictures `fire_5.png`, `fire_8.png`, `fire_27.png`.
+   - Cause: `fx/particles.ts:805` `fire()` (first draw compiles a material); `ent/weapons.ts:909` `explode()` adds particles but no light. Fix: warm the fire material at boot
+     (`core/warmup.ts`), add a short point light and a ground scorch decal.
+
+7. **Nothing responds to fire: no spread, no fire trucks, wrecks stay for good.**  [M-L; a wreck/char model would need Blender]
+   - Sees: the sedan burns and explodes; the pickup 3.5 m away drops to 22 health (just above the 20 burn line) and the hatch to 54, neither
+     catches fire; no fire truck or crowd comes; the burnt shell (health 0, `wreck: true`) sits in the lane. People nearby stand or walk past.
+   - Cause: `ent/weapons.ts:75` `BURN_AT = 20` is a hard line and `burnCars` (`:847-913`) only lights cars already under it; wrecks are removed only when
+     the player is more than `WRECK_FAR` = 150 m away (`:78, :855-857`), so a wreck in a street she keeps using is a permanent roadblock.
+   - Fix ideas: a chance for a car within 4 m of a blast to catch; remove an unseen wreck after ~3 min or tow it; optional fire truck from the station.
+
+8. **Fast-travel arrivals can hitch 150-270 ms after the fade.**  [M]
+   - Sees: black card (Form FT-1 "Transfer authorised", $30, fine on desktop and phone: `ft_desk-cab-card.png`, `phone-cab-card.png`), then in the 2.5 s after the fade-in a frame of
+     194 ms (on foot to Quorum Square) and 149 ms (car to Dithers), and 268 ms while still under black for Pardon's. Median 14-18 ms.
+   - Evidence: `scratch/audit5/travel_solo.txt` ("arrival spike" lines). Cause: `game/travel.ts:44-47` ends the hold on a calm streak; the compile or upload lands after it.
+     Same family as the open reflection-cube note in section G.
+
+9. **Radio label is drawn on top of the player's own car, and hidden under the touch buttons on a phone.**  [S]
+   - Sees: every dial click shows "♪ LOW TIDE FM / 88.1, more or less" at screen bottom-centre, exactly over the rear of the car (`radio_1.png`). On a phone it sits under
+     HORN/BRAKE (`ph_heat_radio.png`, "WDOOF 99.9" half hidden).
+   - Cause: `hud.radio()` anchor, `ui/hud.css` radio slip. Also a plain "♪ CLAUDE FM" tag shows while riding the train and bus (`tr_seat.png`, `bus_in.png`), where no car radio is heard.
+   - Checked fine: dial order WDOOF 99.9, Low Tide FM, Ledger 1040, The Cannery 88, Radio Fishbone, WTPD 610 AM, WJNGL 122.5, Radio off, Claude FM, repeat; no console output. Offline, Claude FM falls over to WDOOF with a toast, as coded.
+
+10. **Lou's card shows blank key names: ", yes · hold , no".**  [S]
+    - Sees: bottom-right of the card on desktop (`desk-arrived.png`, `race_podium.png`, nearly every picture): the small hint reads `, yes · hold , no`.
+    - Cause: `ui/tutorialCard.ts:58` builds `', yes · hold , no'` when no pad button is set; the comma key is meant to be a key cap. Fix: `[,] yes · hold [,] no` with key caps.
+
+11. **UI covers UI during a race and a derby (desktop).**  [S]
+    - Sees: the race timer pill ("CP 0/6") is half under the Quick Reference card (`race_grid.png`); in the derby the PA line "Number 3 is out. Number 3 is now a planter." lands
+      on Lou's two buttons (`derby_mid.png`); the "YOU ARE OUT" stamp runs across both. The Quick Reference card re-opens for 12 s each time (`hud.ts:1456`).
+    - Cause: fixed positions with no stacking order (`ui/hud.css:926` `.hud-timer`, PA in `game/derby.ts:1059`, `tutorialCard.css`). Fix: fold Lou's card and the keys card while a race or derby is on, or move the timer.
+
+12. **After a derby a second car overlaps the player's car at the gate.**  [S-M; confidence low, not isolated]
+    - Sees: `derby_end.png`: the player's car back at the gate with a pale car's roof filling the bottom of the picture, inside the player's car's footprint, plus the teal gate beam and ring
+      still drawn after the end. Check `leave()` (`game/derby.ts:777-806`): where the player's car is put back and whether a derby car still stands there.
+
+13. **Train HUD says "The train is standing. Press F to get off." as the train pulls out.**  [S]
+    - Sees: for the first moments of a departure the line reads standing while `leg.moving` is true; F then gets her off a train that has begun to roll (speed under 1 m/s).
+    - Evidence: `t1_train.mjs` t=768: hud "standing", `leg:{moving:true,left:69}`. Cause: `sim/rail.ts` `canAlight()` and the `moving` test in `rideFrame` use speed < 1 only; also check `leg.moving`.
+
+14. **Phone landscape (844x390): the map's Lou card hides the menu tabs, the Harbor Line legend hides the map, labels collide.**  [M]
+    - Sees: `phone-map-travel.png`: "LOU New in town?" sits over PROGRESS / STATS / SETTINGS / CONTROLS; the places panel's filter chips are cut ("Even"); map labels overprint each other
+      ("Crullers & Regrets" over "Whistle... Sq"); the bus legend overlaps "Mostly Trustworthy Wealth Management".
+    - Cause: `ui/menu.ts` map layers and `tutorialCard.css` z-order; labels have no collision pass (`menu.ts` drawMap).
+
+15. **Phone landscape Wardrobe shows almost nothing.**  [M]
+    - Sees: `ward_ph1.png`: the tab bar wraps to three rows, then the page has Body, Height, Build and half of Skin; the swatch row is cut by the bottom buttons (RESUME, NEW GAME, WATCH THE TRAILER, which take as much room as the content). 13 more rows need scrolling in a ~120 px window.
+    - Cause: `ui/wardrobe.css` has no compact layout for height under 400 px and the menu card keeps full padding. Fix: one-row tab strip, shorter footer, taller scroll area.
+
+16. **Races have no opponents when run alone.**  [L; design]
+    - Sees: the grid (`race_grid.png`) is a gantry and the player's car, no other cars; the race is a time trial against par ("par 1:18.0") and a record. A player expecting racers sees an empty road. The
+      derby does have 7 AI drivers; races never do.
+    - Cause: `game/race.ts` has racers only from other players (`this.racers`, `grid([this.me], ...)` at `:197`). Ghost or AI racers following `path()` would fill the grid.
+
+17. **Race records accept any time: 0:00.8 became the town record and paid $450.**  [S]
+    - Evidence: `t4_race.mjs` (teleports through the six rings in 0.8 s): "New town race record: 0:00.8" and $450 for 1st (`race_podium.png`). A real player cannot teleport, but a time shorter than the route
+      allows (say under 40% of par) should be refused. Cause: `race.ts:370-420` `tickRace/finish` has no minimum.
+
+18. **Portrait phone (360x640): the game keeps running under the "Turn the phone sideways" card, and the HUD stacks on itself.**  [S; the owner is not worried about phones]
+    - Sees: `ph_race_go.png`: objective box over the speedometer over the money slip, timer pill over the map ring; the race can start while the card covers the middle. Lou's card is a one-word-wide column (`ph_heat_radio.png`).
+    - Cause: `ui/touch.ts:262` `t-rotate` is an overlay, not a pause.
+
+19. **Waits are long for buses and trains.**  [S; design]
+    - Evidence: Route 3 laps in 1118 s with two buses (a rider can wait up to ~9 min), Route 2 832 s (`bus.info().routes[].period`); a train: the first passenger run 5-8 min after the platform prompt (`eta: "north in 5:59"`). The prompt says how long (checked correct: "Route 1: Downtown Circulator in 1:07", then "leaves in 9 s").
+    - Cause: schedule constants in `sim/busRoutes.ts` (`LINES`), `world/train.ts` timetable. Consider more buses or a "wait for next" skip.
+
+20. **A blast does not hurt or scare people near it.**  [S-M; confidence medium]
+    - Evidence: `t8_fire.mjs` people column: at 5 s, among those within 25 m of a pickup that fell to health 22, one `stand` and one `run`, all at 100 hp, no injuries or deaths. The player 6 m away: 100 hp.
+      (At 117 s her health read 83.8 with nothing near: a passing car, not traced.) `explode()` (`weapons.ts:773`) damages cars; check the person radius.
+
+21. **Stale "Rent this storefront" prompt under an open shop panel.**  [S]
+    - Sees: `scratch/q2-25/shots/panel-shop.png`: the panel for "Gerald and Co" is open while `[G] Rent this storefront on Applejack St: $100 a day` is still at the bottom. Cause: `game/stores.ts` prompt not cleared
+      when the panel opens (`ui/storePanel.ts`). The three rent notices stack on the right for 6 s each.
+
+22. **Fast-travel arrival faces a blank wall.**  [S]
+    - Sees: after the cab to Crullers & Regrets the player stands 1 m from a dark shop front (`desk-arrived.png`); the camera is behind her, so the picture is a black band. The hub stops do not do this.
+    - Cause: `game/travel.ts` arrival puts the foot point at the door; the heading should face away from the building.
+
+23. **A thrown driver is shot while still down: hp 87 to 0 in 48 s at level 4.**  [S; confidence medium: W was held throughout my run]
+    - Evidence: `t9_chase.mjs`: heat 4, 80 mph into a roadblock at z about 190: thrown (hp 100 to 87), then 82, 71, 24, 0 on foot at 10 mph; death stamp "CLOCKED OUT", respawn beside a tow truck with
+      "Mercy General billed you $40" and the free-cab notice (`chase_stop.png`). The heli spotlight lit her white (`chase_a.png`), correct. Level-4 police never book (`booked: 0`), by design: armed levels shoot (`police.ts:1140-1150`).
+
+24. **Blue arcs at the screen corners at heat 5 (night).**  [S-M; confidence low]
+    - Sees: `pol_lvl5.png`, `pol_lvl5b.png`: hard-edged dark-blue ring segments at the left, top and bottom-right corners, not a soft vignette. Probably a police light-bar glow sprite right beside the camera
+      (`sim/policeAir.ts:29-55`). Check by hiding `Beacons`.
+
+25. **The bus stop's flag sign and a snow-wrapped vine pole overlap at the Calamity Ave stop (`bus_in.png`).**  [S, low]
+    - The sign reads "BUS STOP" with the pole across it. Cosmetic: `world/busStops.ts` pole placement vs the city's ivy lamp poles.
+
+## H2. Checked and fine in this round (so nobody re-checks)
+
+- Train: ride Depot to Budget Gap and on, 10 min, fare $3 taken ($100 to $97) and shown, boarding and getting off at stations, "doors open at stations only" toast, no frame over 10 ms, no popping, rider height steady (6.98 seated), HUD text counts down correctly ("Next station: Budget Gap Station in 0:45"). Freight and passenger runs alternate.
+- Bus: 13 stops, three routes `ok`; prompt "Board Route 1: Downtown Circulator, $2 (leaves in 9 s)", fare $2 taken ($50 to $48), ride 123 s to The Landing, getting off lands her on the pavement at y 0, no stuck bus, no frame over 13 ms.
+- Fast travel: card text and fare agree with the Places button ($30 = card = charge; `travel_solo.txt` ALL PASS, 37 checks incl. refusals); taxi job (50 checks), shops (43) and betting (37, "Reverend Skip won. You are paid $680") all pass.
+- Race: grid, three red lights, countdown, checkpoints, finish and podium ("TIME TRIAL, 1st, $450, G to close") run end to end alone with no console output.
+- Derby: 8 cars, health falling from hits, 5 cars OUT in 45 s, winner called at about 105 s ("Number 8 wins. The car is a total loss, which is the point."), cars smoke where they die; no frames over 16 ms.
+- Chase: heat 3 to 5 gives 2/3/5 cars, a roadblock at level 4, the helicopter at 5 (altitude 46 m, spotlight), the player can be lost (level 3 to 0 in 60 s after a long jump); death respawns her at 100 hp with the hospital bill and the free-cab notice.
+- Wardrobe (desktop): all controls on screen, saved at once, no price (free by design), no overflow past the window.
+- Radio: nothing played (muted); the dial and the on-screen name are right; no console warnings from the game.
+
+## H3. Not covered (budget)
+
+The ferry, taxi-mission pictures (the solo test passes), tow and courier jobs, riding as a passenger in someone else's car, a multi-browser race or derby call, train crossings with a car on the track, a bus stuck behind a crash, the fare line of a free post-death cab card (the notice says free; I did not read the card's FARE), and night pictures of the bus.
