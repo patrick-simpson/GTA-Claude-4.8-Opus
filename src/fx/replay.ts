@@ -127,6 +127,12 @@ export class Replay {
   rec = true;
   /** For the tests and the lead's measurements: samples taken, replays played. */
   readonly stats = { frames: 0, played: 0, skipped: 0 };
+  /**
+   * Where the game's own lens is (the camera rig's placing this frame), also while a replay has the camera somewhere
+   * else: the simulation keeps running under a replay, and what it asks of "the camera" (is this person near enough
+   * to fly as a ragdoll?) is about the live game, not the replay's cinematic shot of a spot 50 m back down the road.
+   */
+  readonly lens = new THREE.Vector3();
 
   // ── The buffer ──
   private readonly times = new Float64Array(FR);
@@ -238,6 +244,7 @@ export class Replay {
   // ── Every frame (from CameraRig.update, after the camera has moved) ─────────
 
   update(dt: number): void {
+    this.lens.copy(this.game.camera.position);
     if (this.playing) { this.play(dt); return; }
     const g = this.game;
     if (dt <= 0 || g.state !== 'play' || !this.rec) return;

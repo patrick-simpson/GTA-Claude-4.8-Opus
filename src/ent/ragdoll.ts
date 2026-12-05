@@ -182,7 +182,9 @@ export class Ragdolls {
     if (this.flying(p)) return true;
     if (this.list.length >= this.max || !p.visible) return false;
     if (always) return true;
-    const g = this.game, eye = g.view ? g.view.pos : g.camera.position;
+    // (The live lens, not a replay's: fx/replay.ts takes the camera for a few seconds after her own flight, and a
+    // walker run down beside her then was too far from the replay's shot to fly.)
+    const g = this.game, eye = g.view ? g.view.pos : g.cam?.replay.playing ? g.cam.replay.lens : g.camera.position;
     const near = g.quality.name === 'low' ? 30 : 60;
     const dx = p.x - eye.x, dz = p.z - eye.z;
     return dx * dx + dz * dz < near * near;
