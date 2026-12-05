@@ -44,7 +44,11 @@ const DEVICE = { viewport: { width: 915, height: 412 }, deviceScaleFactor: 2.625
   userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36' };
 const KTXQ = (opt.ktx !== undefined && String(opt.ktx) === '0' ? '&ktx=0' : '')
   // --grade 0: the film look of quality-dec4 unit 9 off (core/look.ts), for its before-numbers.
-  + (opt.grade !== undefined && String(opt.grade) === '0' ? '&grade=0' : '');
+  + (opt.grade !== undefined && String(opt.grade) === '0' ? '&grade=0' : '')
+  // --paint 0: the city's sheets painted at start-up instead of the pre-painted files (unit 10's before-numbers).
+  + (opt.paint !== undefined && String(opt.paint) === '0' ? '&paint=0' : '')
+  // --ao 0: no baked contact shadow (unit 10's before-numbers for it).
+  + (opt.ao !== undefined && String(opt.ao) === '0' ? '&ao=0' : '');
 const result = { when: new Date().toISOString(), mode: opt.phone ? 'REAL PHONE' : `emulated (Pixel-class, CPU ${CPU}x, laptop GPU)`, secs: SECS, cpu: CPU };
 const kb = (n) => Math.round(n / 1024);
 const mb = (n) => +(n / 1048576).toFixed(1);
@@ -227,7 +231,7 @@ async function sceneRun(q, srvUrl) {
 // ---------------------------------------------------------------- run
 if (opt.phone) { const { execSync } = await import('node:child_process'); const d = execSync(`"${ADB}" devices`).toString(); result.adb = d.trim(); if (!/\tdevice/.test(d)) { console.log('NO PHONE ATTACHED (adb devices: none authorised). Re-run without --phone for emulation.'); process.exit(2); } }
 if (only.includes('inventory')) { const inv = inventory(); result.inventory = { total: inv.total, files: inv.files, embedded: inv.embedded, top: inv.top, all: inv.all.map((r) => [r.file, r.w, r.h, r.disk, r.gpu]) }; console.log('INVENTORY', JSON.stringify({ total: inv.total, files: inv.files, embedded: inv.embedded })); for (const r of inv.top.slice(0, 15)) console.log(`  ${String(kb(r.gpu)).padStart(7)} KB gpu ${String(kb(r.disk)).padStart(6)} KB disk ${r.w}x${r.h}  ${r.file}`); }
-if (only.includes('load')) { result.load = []; for (const q of QS.filter((x) => ['auto', 'low'].includes(x))) { try { const r = await loadRun(q); result.load.push(r); console.log('LOAD', JSON.stringify(r)); } catch (e) { result.load.push({ q, error: String(e).slice(0, 300) }); console.log('LOAD FAIL', q, String(e).slice(0, 200)); } } }
+if (only.includes('load')) { result.load = []; for (const q of (opt.loadall ? QS : QS.filter((x) => ['auto', 'low'].includes(x)))) { try { const r = await loadRun(q); result.load.push(r); console.log('LOAD', JSON.stringify(r)); } catch (e) { result.load.push({ q, error: String(e).slice(0, 300) }); console.log('LOAD FAIL', q, String(e).slice(0, 200)); } } }
 if (only.includes('scenes')) {
   result.scenes = []; const srv = opt.phone ? { url: String(opt.url ?? 'https://gta.doofus.live'), close() {} } : opt.dist ? await distServer() : await sourceServer();
   result.scenesOn = opt.phone ? 'phone' : opt.dist ? 'dist' + (KTXQ ? ' ' + KTXQ : '') : 'source';

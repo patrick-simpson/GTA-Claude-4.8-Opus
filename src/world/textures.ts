@@ -30,6 +30,7 @@ import * as THREE from 'three';
 import type { Quality } from '../core/api';
 import { RNG } from '../core/util';
 import { EW_NAMES, NS_NAMES } from './plan';
+import { loadPainted } from './paintFiles';
 
 // ── What the builders get ────────────────────────────────────────────────────
 
@@ -1860,6 +1861,9 @@ async function loadFonts(): Promise<void> {
 
 /** Draw every texture in the game. Takes a few hundred milliseconds; call once. */
 export async function makeTextures(q: Quality): Promise<Textures> {
+  // The same sheets pre-painted into files (paintFiles.ts); painting them here is the fallback.
+  const pre = await loadPainted(q);
+  if (pre) { prePainted = pre.main; return pre.tex; }
   await loadFonts();
   shrinkBy = q.name === 'low' ? 0.5 : 1;
   const nz = makeNoise(), ground = q.name === 'low' ? 4 : 8;
@@ -2287,6 +2291,7 @@ function mainSignAtlas(nz: Noise): { cv: HTMLCanvasElement; rects: Map<string, A
 
 /** The mainland's own sheets. Call after makeTextures (fonts loaded, phone shrink set). */
 export function makeMainlandTextures(q: Quality): MainlandTextures {
+  if (prePainted) return prePainted;
   const nz = makeNoise();
   const flat = q.name === 'low' || new URLSearchParams(location.search).get('pbr') === '0';
   const [cv, gv] = mainWallPair(nz);
@@ -2296,3 +2301,16 @@ export function makeMainlandTextures(q: Quality): MainlandTextures {
   const s = mainSignAtlas(nz);
   return { wall, glow: done(gv, 'u', 2), pbr, signs: { tex: done(s.cv, false, 8), ...lookup('mainland sign', s.rects, s.names) } };
 }
+
+// ── Pre-painted files (paintFiles.ts) ────────────────────────────────────────
+
+let prePainted: MainlandTextures | null = null;
+
+/** What paintFiles.ts needs from the painter: the lookup, and the two small sheets it still paints (they take no time). */
+export const paintKit = {
+  lookup,
+  small(q: Quality): { glow: THREE.Texture; noise: THREE.Texture } {
+    shrinkBy = q.name === 'low' ? 0.5 : 1;
+    return { glow: done(glowCanvas(), false, 1), noise: done(noiseCanvas(), true, 1, true) };
+  },
+};

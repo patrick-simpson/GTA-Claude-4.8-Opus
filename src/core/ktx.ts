@@ -81,6 +81,23 @@ export async function loadKtx(url: string, o: { srgb: boolean; flip: boolean; an
   }
 }
 
+/**
+ * A .ktx2 file that is not in the build's picture list (the pre-painted city sheets in public/textures/paint, which
+ * are committed as .ktx2), as a texture; null if it is missing or will not decode. No flip, wrap or anisotropy is set.
+ */
+export async function loadKtxFile(url: string, srgb: boolean): Promise<THREE.Texture | null> {
+  try {
+    const l = ktx2Loader();
+    const buf = l && await assets.bytes(url);
+    if (!l || !buf || buf.byteLength < 80 || new Uint8Array(buf, 1, 5).join() !== '75,84,88,32,50') return null;
+    const t = await (l as unknown as Decoder)._createTexture(buf);
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    return t;
+  } catch {
+    return null;
+  }
+}
+
 // Every GLTFLoader decodes meshopt and KTX2 without being told.
 const proto = GLTFLoader.prototype as GLTFLoader & { __ktx?: boolean };
 if (!proto.__ktx) {

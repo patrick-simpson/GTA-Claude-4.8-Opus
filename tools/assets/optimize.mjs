@@ -41,7 +41,7 @@ const UASTC_RDO = Number(CONFIG.uastcRdo ?? 0);
 const LOW_ETC1S = CONFIG.lowEtc1s ? new RegExp(CONFIG.lowEtc1s, 'i') : null;
 
 /** toktx: KTX_BIN, the PATH, or where the installers put it. */
-function findToktx() {
+export function findToktx() {
   const exe = process.platform === 'win32' ? 'toktx.exe' : 'toktx';
   const dirs = [process.env.KTX_BIN, ...String(process.env.PATH || '').split(path.delimiter),
     'C:/Users/User/KTX-Software/bin', 'C:/Program Files/KTX-Software/bin', '/usr/local/bin', '/usr/bin'].filter(Boolean);

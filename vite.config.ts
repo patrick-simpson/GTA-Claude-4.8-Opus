@@ -41,10 +41,16 @@ function buildNews(): { title: string; notes: string } {
 }
 const news = buildNews();
 
+// The city's paint is pre-painted into public/textures/paint (tools/phone/paintbake.mjs). The game uses those files only
+// while the painter's source is the one they were made from: this hash (line endings ignored) must match theirs.
+const paintHash = (await import('node:crypto')).createHash('sha1')
+  .update(['src/world/textures.ts', 'src/world/plan.ts', 'src/world/shopSigns.ts'].map((f) => fs.readFileSync(fileURLToPath(new URL('./' + f, import.meta.url)), 'utf8').replace(/\r/g, '')).join('\n'))
+  .digest('hex').slice(0, 16);
+
 // Relative base so the build works on the custom domain and on a /repo/ sub-path alike.
 export default defineConfig({
   base: './',
-  define: { __MODEL_BYTES__: JSON.stringify(modelBytes), __KTX__: JSON.stringify(ktxFiles), __BUILD_ID__: JSON.stringify(buildId), __BUILD_NEWS__: JSON.stringify(news) },
+  define: { __MODEL_BYTES__: JSON.stringify(modelBytes), __KTX__: JSON.stringify(ktxFiles), __BUILD_ID__: JSON.stringify(buildId), __BUILD_NEWS__: JSON.stringify(news), __PAINT_HASH__: JSON.stringify(paintHash) },
   plugins: [{
     name: 'asset-pipeline',
     closeBundle() {

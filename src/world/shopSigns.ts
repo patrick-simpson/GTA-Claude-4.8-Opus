@@ -7,6 +7,7 @@ import type { Game } from '../core/game';
 import { places, CATEGORIES, type Category } from './business';
 import { mainlandLots, TOWN_NIGHT, type Door } from './mainlandBuildings';
 import { groundAt } from './plan';
+import { paintSheet, sheetKey } from './paintFiles';
 
 const CW = 256, CH = 64, COLS = 8;
 /** One tint per category, for the stripe at the board's end. */
@@ -101,16 +102,11 @@ export class ShopSigns {
     this.stats.lamps = lamps.length;
     if (!jobs.length && !lamps.length) return null;
     const SC = game.quality.lean ? 0.5 : 1, rows = Math.ceil((jobs.length + 1) / COLS);
-    const cv = document.createElement('canvas');
-    cv.width = COLS * CW * SC; cv.height = rows * CH * SC;
-    const c = cv.getContext('2d') as CanvasRenderingContext2D;
-    c.scale(SC, SC);
     const hash = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
-    const paint = (): void => {
+    const paint = (c: CanvasRenderingContext2D): void => {
       c.fillStyle = '#ffedc4'; c.fillRect(0, 0, CW, CH); // cell 0: the lamps' warm white
       jobs.forEach((j, i) => drawBoard(c, j.name, ((i + 1) % COLS) * CW, Math.floor((i + 1) / COLS) * CH, hash(j.name)));
     };
-    paint();
     const pos: number[] = [], uv: number[] = [], idx: number[] = [];
     const quad = (cx: number, y: number, cz: number, nx: number, nz: number, w: number, h: number, cell: number, inset: number): void => {
       const tx = nz, tz = -nx, col = cell % COLS, row = Math.floor(cell / COLS), b = pos.length / 3;
@@ -126,15 +122,30 @@ export class ShopSigns {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeBoundingSphere();
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
-    const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide });
+    const mat = new THREE.MeshBasicMaterial({ side: THREE.FrontSide });
     const m = new THREE.Mesh(g, mat);
     m.name = 'shop-boards'; m.matrixAutoUpdate = false;
+    // The lettered sheet: pre-painted into a file (paintFiles.ts) when it is the one this list would paint, else painted here.
+    const key = m.userData.paintKey = sheetKey(jobs.map((j) => j.name));
+    m.visible = false;
+    void paintSheet('shop-boards', key, game.quality.name === 'low').then((t) => {
+      if (!t) {
+        const cv = document.createElement('canvas');
+        cv.width = COLS * CW * SC; cv.height = rows * CH * SC;
+        const c = cv.getContext('2d') as CanvasRenderingContext2D;
+        c.scale(SC, SC);
+        paint(c);
+        t = new THREE.CanvasTexture(cv);
+        t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
+        const tt = t;
+        void document.fonts?.ready.then(() => { paint(c); tt.needsUpdate = true; });
+      }
+      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      mat.map = t; mat.needsUpdate = true; m.visible = true;
+    });
     // Unlit boards: by day as painted, after dark as a sign with a lamp on it (dimmer, so the bloom does not burn the lettering out).
     m.onBeforeRender = () => { const k = 1 - 0.3 * TOWN_NIGHT.value; if (mat.color.r !== k) mat.color.setRGB(k, k, k); };
     game.scene.add(m);
-    void document.fonts?.ready.then(() => { paint(); tex.needsUpdate = true; });
     return m;
   }
 
@@ -144,13 +155,9 @@ export class ShopSigns {
     this.count = list.length;
     if (!list.length) return;
     const rows = Math.ceil(list.length / COLS);
-    const cv = document.createElement('canvas');
-    cv.width = COLS * CW; cv.height = rows * CH;
-    const c = cv.getContext('2d') as CanvasRenderingContext2D;
     const pos: number[] = [], uv: number[] = [], idx: number[] = [];
     list.forEach((p, i) => {
       const col = i % COLS, row = Math.floor(i / COLS);
-      drawCell(c, p.name, p.cat, col * CW, row * CH);
       const nx = p.nx, nz = p.nz, tx = -nz, tz = nx;
       const gy = groundAt(p.x, p.z) + 2.7, h = 0.5, len = 2.0;
       // Wall end and street end of the board, bottom and top.
@@ -171,12 +178,7 @@ export class ShopSigns {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeBoundingSphere();
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
-    tex.generateMipmaps = true;
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
-    const bmat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide });
+    const bmat = new THREE.MeshBasicMaterial({ side: THREE.FrontSide });
     const m = new THREE.Mesh(g, bmat);
     // Painted boards with no lamp of their own: they go down with the daylight.
     m.onBeforeRender = () => { const k = 1 - 0.55 * TOWN_NIGHT.value; if (bmat.color.r !== k) bmat.color.setRGB(k, k, k); };
@@ -185,10 +187,23 @@ export class ShopSigns {
     m.matrixAutoUpdate = false;
     this.mesh = m;
     game.scene.add(m);
-    // The type is drawn once the web fonts are in, in case they were not at first.
-    void document.fonts?.ready.then(() => {
-      list.forEach((p, i) => drawCell(c, p.name, p.cat, (i % COLS) * CW, Math.floor(i / COLS) * CH));
-      tex.needsUpdate = true;
+    // The sheet: pre-painted (paintFiles.ts) if it is this list's, else painted here, and again once the web fonts are in.
+    const key = m.userData.paintKey = sheetKey(list.map((p) => p.name + '|' + p.cat));
+    m.visible = false;
+    void paintSheet('shop-signs', key, game.quality.name === 'low').then((t) => {
+      if (!t) {
+        const cv = document.createElement('canvas');
+        cv.width = COLS * CW; cv.height = rows * CH;
+        const c = cv.getContext('2d') as CanvasRenderingContext2D;
+        const draw = (): void => list.forEach((p, i) => drawCell(c, p.name, p.cat, (i % COLS) * CW, Math.floor(i / COLS) * CH));
+        draw();
+        t = new THREE.CanvasTexture(cv);
+        t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
+        const tt = t;
+        void document.fonts?.ready.then(() => { draw(); tt.needsUpdate = true; });
+      }
+      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      bmat.map = t; bmat.needsUpdate = true; m.visible = true;
     });
   }
 }

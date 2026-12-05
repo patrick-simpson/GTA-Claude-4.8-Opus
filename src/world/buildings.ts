@@ -25,8 +25,24 @@ import * as THREE from 'three';
 import type { Game } from '../core/game';
 import type { WorldPart } from '../core/api';
 import type { CityMaterials } from './materials';
-import { Batch } from './batch';
-import { CURB, RAMPS, SIDEWALK, type Block, type District, type Lot, type Rect } from './plan';
+import { Batch, CONTACT } from './batch';
+
+/** Width (m) of the contact shadow on the ground round a building, and its darkness at the wall. */
+const AO_W = 1.8, AO_DARK = 0.5;
+let contactMat: THREE.MeshBasicMaterial | null = null;
+/** Black, fading from AO_DARK at u = 0 (the wall) to nothing at u = 1 (a 32x1 alpha ramp, eased). */
+function contactMaterial(): THREE.MeshBasicMaterial {
+  if (contactMat) return contactMat;
+  const N = 32, d = new Uint8Array(N * 4);
+  for (let i = 0; i < N; i++) { const t = i / (N - 1), a = Math.round(255 * (1 - t) * (1 - t)); d.set([a, a, a, 255], i * 4); }
+  const ramp = new THREE.DataTexture(d, N, 1, THREE.RGBAFormat);
+  ramp.magFilter = ramp.minFilter = THREE.LinearFilter; ramp.wrapS = ramp.wrapT = THREE.ClampToEdgeWrapping; ramp.needsUpdate = true;
+  contactMat = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: ramp, transparent: true, opacity: AO_DARK, depthWrite: false, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  contactMat.name = 'contact-shadow';
+  return contactMat;
+}
+import { CURB, RAMPS, SIDEWALK, groundAt, type Block, type District, type Lot, type Rect } from './plan';
 import { CONTAINER_UV, FENCE_UV, KIT_M } from './textures';
 import { RNG, clamp, lerp } from '../core/util';
 import { HQ, HQ_SOLIDS, SpeedScanHQ } from './speedscanHQ';
@@ -111,6 +127,8 @@ interface LotCtx {
 
 class Builder {
   private bats = new Map<string, Batch>();
+  /** The contact-shadow bands on the ground (contact()), by zone. */
+  private aoBand = new Map<string, Batch>();
   private zone = '';
   private wide = 'C';
   private decks = new Map<number, string[]>();
@@ -145,7 +163,7 @@ class Builder {
   private b(k: MK): Batch {
     const key = k + '|' + (HEAVY.has(k) ? this.zone : this.wide);
     let b = this.bats.get(key);
-    if (!b) this.bats.set(key, (b = new Batch()));
+    if (!b) { this.bats.set(key, (b = new Batch())); b.ground = groundAt; }
     return b;
   }
 
@@ -185,6 +203,16 @@ class Builder {
       parent.add(m);
     }
     this.bats.clear();
+    if (this.aoBand.size) {
+      const mat = contactMaterial();
+      for (const [key, bat] of this.aoBand) {
+        if (bat.empty) continue;
+        const m = new THREE.Mesh(bat.toGeometry(), mat);
+        m.name = 'bld:contact|' + key; m.matrixAutoUpdate = false; m.renderOrder = 1;
+        parent.add(m);
+      }
+      this.aoBand.clear();
+    }
     return this.beacons.map((bat, i) => {
       const m = new THREE.Mesh(bat.toGeometry(), this.mats.glow);
       m.name = 'bld:beacon' + i; m.matrixAutoUpdate = false; m.renderOrder = 3; m.visible = false;
@@ -418,7 +446,29 @@ class Builder {
     }
   }
 
-  private box(r: Rect, y1: number): void { this.game.col.addBox(r.x0, r.z0, r.x1, r.z1, y1); }
+  private box(r: Rect, y1: number): void { this.game.col.addBox(r.x0, r.z0, r.x1, r.z1, y1); this.contact(r); }
+
+  /**
+   * Baked contact shadow on the ground round a footprint (quality-dec4 unit 10, with Batch's CONTACT on the walls):
+   * a mitred band, dark at the wall and fading out over AO_W metres, so buildings sit on the pavement instead of
+   * floating on it. One transparent mesh per map zone; nothing per frame.
+   */
+  private contact(r: Rect): void {
+    if (!CONTACT.on || r.x1 - r.x0 < 1.5 || r.z1 - r.z0 < 1.5) return;
+    const key = this.wide;
+    let b = this.aoBand.get(key);
+    if (!b) this.aoBand.set(key, (b = new Batch()));
+    const W = AO_W, x0 = r.x0, x1 = r.x1, z0 = r.z0, z1 = r.z1;
+    const y = (x: number, z: number): number => groundAt(x, z) + 0.015;
+    // Corners counter-clockwise seen from above, each with its outward mitre.
+    const P = [[x0, z1, -W, W], [x1, z1, W, W], [x1, z0, W, -W], [x0, z0, -W, -W]];
+    for (let i = 0; i < 4; i++) {
+      const [ax, az, aox, aoz] = P[i], [bx, bz, box, boz] = P[(i + 1) % 4];
+      const cx = bx + box, cz = bz + boz, dx = ax + aox, dz = az + aoz;
+      // Inner edge at u = 0 (dark), outer at u = 1.
+      b.quad(ax, y(ax, az), az, dx, y(dx, dz), dz, cx, y(cx, cz), cz, bx, y(bx, bz), bz, 0xffffff, 0, 0, 1, 1);
+    }
+  }
 
   /** Shrink a lot until it is clear of every ramp's run-up; null if nothing useful is left. */
   private fit(r: Rect): Rect | null {

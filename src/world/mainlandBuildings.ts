@@ -106,7 +106,7 @@ class Chunks {
   at(x: number, z: number): Batch {
     const k = Math.floor(x / CH) + ':' + Math.floor(z / CH);
     let b = this.map.get(k);
-    if (!b) this.map.set(k, (b = new Batch()));
+    if (!b) { this.map.set(k, (b = new Batch())); b.ground = groundAt; }
     return b;
   }
   build(mat: THREE.Material, parent: THREE.Object3D, cast: boolean, out: THREE.Mesh[], near = 0): number {
