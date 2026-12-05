@@ -11,6 +11,7 @@ import { Colliders } from '../world/collide';
 import { World } from '../world/world';
 import { Christmas } from '../world/christmas';
 import { Sky } from '../world/sky';
+import { SunShafts } from '../world/sunShafts';
 import { Vehicles } from '../ent/vehicle';
 import { SPECS, commonKind } from '../ent/vehicleSpecs';
 import { cabSpots } from '../game/cabRank';
@@ -217,6 +218,7 @@ export class Game {
     this.touchUI = new TouchUI(this);
     this.cheats = new Cheats(this);
     this.systems.push(new Ambient(this));
+    this.systems.push(new SunShafts(this)); // quality-dec4 unit 9: light shafts at golden hour (world/sunShafts.ts)
     this.systems.push((this.fx = new Fx(this)), new Skids(this));
     this.systems.push(new Police(this));
     this.systems.push(this.player.weapons);

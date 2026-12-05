@@ -37,6 +37,7 @@
 
 import * as THREE from 'three';
 import type { Game } from './game';
+import { look, lutTex, lutOn, loadLut } from './look';
 
 /** `msaa` and `fxaa`: how the tier smooths edges. `msaaAlone`: the samples it had before there was FXAA (`?aa=msaa`). */
 interface Tier { ao: number; levels: number; msaa: number; fxaa: boolean; msaaAlone: number }
@@ -199,6 +200,10 @@ uniform float uDebug;
 uniform float uFxaa;
 uniform vec2 uEdge;
 uniform vec2 uTexel;
+#ifdef LOOK_LUT
+uniform sampler3D tLut;
+uniform float uLut;
+#endif
 #ifdef PHOTO
 uniform float uFocus;
 uniform float uDofK;
@@ -333,9 +338,18 @@ void main() {
   // and still grain fine enough to read as film stock, not as noise. The grain
   // also dithers the night sky's gradient out of its bands.
   vec3 g = clamp(gl_FragColor.rgb, 0.0, 1.0);
-  g = mix(g, g * g * (3.0 - 2.0 * g), 0.16 * uGrade);
-  float l = dot(g, LUMA);
-  g = mix(vec3(l), g, 1.0 + 0.05 * uGrade);
+  float l;
+  #ifdef LOOK_LUT
+  // The film grade (core/look.ts): one tap of the colour cube, its moods already blended for the sky.
+  if (uLut > 0.0) g = mix(g, texture(tLut, g * LUT_SCALE + LUT_OFFSET).rgb, uLut * min(uGrade, 1.0));
+  else
+  #endif
+  {
+    g = mix(g, g * g * (3.0 - 2.0 * g), 0.16 * uGrade);
+    l = dot(g, LUMA);
+    g = mix(vec3(l), g, 1.0 + 0.05 * uGrade);
+  }
+  l = dot(g, LUMA);
   vec2 q = vUv - 0.5;
   g *= 1.0 - 0.17 * uGrade * smoothstep(0.1, 0.56, dot(q, q));
   float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
@@ -463,7 +477,9 @@ export class Post {
     this.compMat = pass(COMPOSITE_FRAG, {
       tColor: tex(this.sceneRT.texture), tDepth: tex(depth), tAO: tex(this.aoA.texture), tBloom: tex(this.mips[0].texture),
       uNearFar: v2(), uHalf: v2(), uAO: num(1), uBloom: num(0), uPeak: num(1e6), uExposure: num(1), uFogDensity: num(0), uGrade: num(1), uDebug: num(0), uFxaa: num(1), uTexel: v2(), uEdge: { value: this.fxaaEdge },
-    }, { toneMapped: true });
+      tLut: tex(lutTex), uLut: lutOn,
+    }, { toneMapped: true, defines: this.defines() });
+    loadLut();
 
     // One triangle that covers the screen: no diagonal seam, and nothing to cull.
     const geo = new THREE.BufferGeometry();
@@ -473,6 +489,12 @@ export class Post {
     this.fsScene.add(this.quad);
     this.fsScene.matrixWorldAutoUpdate = false;
     this.fsCam.matrixWorldAutoUpdate = false;
+  }
+
+  /** The composite grades with the colour cube (look.ts), not with the materials' own grade the low preset uses. */
+  private defines(): Record<string, number | string> {
+    const n = lutTex.image.width;
+    return look.grade ? { LOOK_NO_MAT_GRADE: 1, LOOK_LUT: 1, LUT_SCALE: ((n - 1) / n).toFixed(6), LUT_OFFSET: (0.5 / n).toFixed(6) } : { LOOK_NO_MAT_GRADE: 1 };
   }
 
   /** `w` and `h` in CSS pixels, as given to the renderer. */
@@ -596,7 +618,7 @@ export class Post {
         // The same uniform objects as the shipped composite, plus the photo ones.
         this.photoMat = pass(COMPOSITE_FRAG, {
           ...this.compMat.uniforms, uFocus: num(10), uDofK: num(0), uDofPx: num(0), uPhotoExp: num(1), uLook: num(0), uVig: num(0), uGrain: num(0), uPx: num(1),
-        }, { toneMapped: true, defines: { PHOTO: 1 } });
+        }, { toneMapped: true, defines: { ...this.defines(), PHOTO: 1 } });
       }
       const pu = this.photoMat.uniforms;
       pu.uFocus.value = ph.focus;

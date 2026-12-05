@@ -42,7 +42,9 @@ const FAST4G = { offline: false, latency: 165, downloadThroughput: 9 * 1024 * 10
 // Pixel-class, landscape (what the game is played in).
 const DEVICE = { viewport: { width: 915, height: 412 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true,
   userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36' };
-const KTXQ = opt.ktx !== undefined && String(opt.ktx) === '0' ? '&ktx=0' : '';
+const KTXQ = (opt.ktx !== undefined && String(opt.ktx) === '0' ? '&ktx=0' : '')
+  // --grade 0: the film look of quality-dec4 unit 9 off (core/look.ts), for its before-numbers.
+  + (opt.grade !== undefined && String(opt.grade) === '0' ? '&grade=0' : '');
 const result = { when: new Date().toISOString(), mode: opt.phone ? 'REAL PHONE' : `emulated (Pixel-class, CPU ${CPU}x, laptop GPU)`, secs: SECS, cpu: CPU };
 const kb = (n) => Math.round(n / 1024);
 const mb = (n) => +(n / 1048576).toFixed(1);
@@ -228,7 +230,7 @@ if (only.includes('inventory')) { const inv = inventory(); result.inventory = { 
 if (only.includes('load')) { result.load = []; for (const q of QS.filter((x) => ['auto', 'low'].includes(x))) { try { const r = await loadRun(q); result.load.push(r); console.log('LOAD', JSON.stringify(r)); } catch (e) { result.load.push({ q, error: String(e).slice(0, 300) }); console.log('LOAD FAIL', q, String(e).slice(0, 200)); } } }
 if (only.includes('scenes')) {
   result.scenes = []; const srv = opt.phone ? { url: String(opt.url ?? 'https://gta.doofus.live'), close() {} } : opt.dist ? await distServer() : await sourceServer();
-  result.scenesOn = opt.phone ? 'phone' : opt.dist ? 'dist' + (KTXQ ? ' ?ktx=0' : '') : 'source';
+  result.scenesOn = opt.phone ? 'phone' : opt.dist ? 'dist' + (KTXQ ? ' ' + KTXQ : '') : 'source';
   try { for (const q of QS) { try { const r = await sceneRun(q, srv.url); result.scenes.push(r); console.log('SCENE', q, JSON.stringify(r.rows), r.stats.quality, 'calls', r.stats.calls, 'tris', r.stats.triangles); } catch (e) { result.scenes.push({ q, error: String(e).slice(0, 300) }); console.log('SCENE FAIL', q, String(e).slice(0, 300)); } } } finally { srv.close(); }
   console.log(`\n${result.mode}: downtown, ${SECS}s real loop, ms per frame\nq        mode   fps   med   p95   p99  worst  >33ms%  calls  tris(k)  textures  texMB  geoMB  heapMB  quality`);
   for (const s of result.scenes) { if (s.error) continue; for (const m of ['stand', 'drive']) { const r = s.rows[m], t = s.stats; console.log(`${s.q.padEnd(8)} ${m.padEnd(6)} ${String(r.fps).padStart(5)} ${String(r.median).padStart(5)} ${String(r.p95).padStart(5)} ${String(r.p99).padStart(5)} ${String(r.worst).padStart(6)} ${String(r.over33).padStart(6)} ${String(t.calls).padStart(6)} ${String(Math.round(t.triangles / 1000)).padStart(8)} ${String(t.sceneTextures).padStart(9)} ${String(mb(t.sceneTextureBytes)).padStart(6)} ${String(mb(t.geometryBytes)).padStart(6)} ${String(t.jsHeapMB).padStart(7)}  ${t.quality}`); } } }

@@ -14,6 +14,8 @@
 // agree at noon and part company at night, as a ruler line along the horizon.
 
 import * as THREE from 'three';
+// First: the film look's chunks and shared uniforms go in before any material is made.
+import { look, LOOK_AIR, gradeLinear, setMood } from '../core/look';
 import type { Game } from '../core/game';
 import type { CameraApi, SkyApi, SkyWeather, Weather } from '../core/api';
 import { installSnowCover, SNOW_U } from './snowCover';
@@ -24,6 +26,7 @@ import { Snowfall } from '../fx/snow';
 // Before any material is made: every lit material gets the snow-cover term (world/snowCover.ts).
 installSnowCover(true);
 import { RNG, clamp01, lerp, smooth } from '../core/util';
+import { WATER_Y } from './plan';
 
 // ── Time-of-day palette ──────────────────────────────────────────────────────
 
@@ -462,7 +465,7 @@ function wash(c: THREE.Color, sat: number, dim: number, warm = false): void {
  * every material after its tone mapping, so the fog colour has to be given
  * already mapped to land on the same value as the dome's horizon.
  */
-function toneMap(c: THREE.Color, exposure: number): void {
+function toneMap(c: THREE.Color, exposure: number): THREE.Color {
   let r = c.r * exposure, g = c.g * exposure, b = c.b * exposure;
   const x = Math.min(r, g, b);
   const off = x < 0.08 ? x - 6.25 * x * x : 0.04;
@@ -473,7 +476,7 @@ function toneMap(c: THREE.Color, exposure: number): void {
     const m = 1 - 1 / (0.15 * (peak - np) + 1);
     r = lerp(r * k, np, m); g = lerp(g * k, np, m); b = lerp(b * k, np, m);
   }
-  c.setRGB(r, g, b);
+  return c.setRGB(r, g, b);
 }
 
 // ── Sky ──────────────────────────────────────────────────────────────────────
@@ -891,6 +894,7 @@ export class Sky implements SkyApi {
     this.fog.density *= 1 - 0.34 * smooth((g.camera.position.y - 4) / 56);
     this.exposure = p.exposure;
     this.faceFog(g.camera);
+    if (look.grade || look.atmo) this.filmLook(hw, sy, dark, w);
 
     // ── Lights ──
     // One key light does both jobs. Each fades to nothing before the other
@@ -983,7 +987,39 @@ export class Sky implements SkyApi {
     // ground still melts into the sky), which gives the distance the blue-grey depth it has at high. Fog weather keeps its own colour.
     if (!this.game.post?.enabled) { const k = 1 - this.fogTint; c.lerp(this.midBase, 0.36 * k).multiplyScalar(1 - 0.13 * k); }
     this.fog.color.copy(c);
-    if (!this.game.post?.enabled) toneMap(this.fog.color, this.exposure);
+    if (!this.game.post?.enabled) gradeLinear(toneMap(this.fog.color, this.exposure));
+  }
+
+  /**
+   * The film look (core/look.ts): the grade's mood for the post pass's colour cube, and the air every fogged material
+   * reads (height fog, aerial perspective, the glow toward the sun). Colours go in raw through the post pipeline and
+   * through the tone map and the day grade by hand without it, as the fog colour does.
+   */
+  private filmLook(hw: number, sy: number, dark: number, w: Float32Array): void {
+    const g = this.game, post = !!g.post?.enabled, sunny = w[W.sun];
+    if (look.grade && post) {
+      // Golden hour: the sun within about twenty degrees of the horizon on a clear day, morning or evening.
+      const golden = (1 - dark) * smooth((sy + 0.04) / 0.1) * (1 - smooth((sy - 0.14) / 0.24)) * clamp01(sunny * 1.4 - 0.2);
+      const storm = clamp01(0.75 * (1 - sunny)) * (1 - 0.6 * dark);
+      const k = 1 - storm;
+      setMood(Math.max(0, 1 - golden - dark) * k, golden * k, dark * k, storm, this.clock);
+    }
+    if (!look.atmo) return;
+    const A = LOOK_AIR, p = this.pal;
+    // Mist: lies on the water and the low ground at first light, burns off by mid-morning; fog weather thickens it all day.
+    const mist = smooth((hw - 4.3) / 1.4) * (1 - smooth((hw - 7.6) / 1.9)) * (1 - 0.5 * w[W.rain]);
+    const fogW = w[W.tint] * (1 - w[W.rain]) * (1 - w[W.snow]);
+    const dens = 0.0011 + 0.0016 * dark + 0.0105 * mist + 0.009 * fogW + 0.0025 * w[W.rain];
+    // Thinner through the post pipeline for the same reason the fog is (linear light reads thicker).
+    A.a.set(dens * (post ? 0.88 : 1), lerp(1 / 14, 1 / 6.5, Math.max(mist, fogW)), WATER_Y, 0.9 + 0.07 * Math.max(mist, fogW));
+    A.b.set(this.sunDir.x, this.sunDir.y, this.sunDir.z, 0.42 * sunny * smooth((sy + 0.03) / 0.1) * (1 - dark));
+    const c = this.c1.copy(p.glow).lerp(p.sun, 0.35).multiplyScalar(1.15);
+    if (!post) gradeLinear(toneMap(c, this.exposure));
+    A.c.set(c.r, c.g, c.b, 0);
+    // The near air: the sky a hand above the horizon, a little deeper than it looks overhead the haze.
+    c.copy(p.mid).lerp(p.zen, 0.25);
+    if (!post) gradeLinear(toneMap(c, this.exposure));
+    A.d.set(c.r, c.g, c.b, 0.6 * (1 - 0.5 * dark) * (1 - fogW) * (1 - 0.6 * w[W.snow]));
   }
 
   /**

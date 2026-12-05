@@ -24,6 +24,7 @@
 //   an emissive map the same way.
 
 import * as THREE from 'three';
+import { look } from '../core/look';
 import type { Quality } from '../core/api';
 import type { Textures } from './textures';
 import { smooth } from '../core/util';
@@ -126,6 +127,8 @@ export class CityMaterials {
 
   /** Ground that rain soaks: [material, dry roughness, soaked roughness, how much it darkens, dry reflection level, dry tone]. */
   private soak: [THREE.MeshStandardMaterial, number, number, number, number, number][] = [];
+  /** The same for the low preset's matte ground (quality-dec4 unit 9): [material, how much it darkens, dry tone]. */
+  private soakLow: [THREE.MeshLambertMaterial, number, number][] = [];
   /** 0..1 for the puddle shader on the roads; one object shared by every program that reads it. */
   private wetU = { value: 0 };
   private std: THREE.MeshStandardMaterial[] = [];
@@ -220,6 +223,8 @@ export class CityMaterials {
   }
 
   private soaks(s: Surface, wetRough: number, darken: number, tone = 1, puddles = false): void {
+    // The low preset's ground has no roughness to turn down: it only goes darker, which is most of what reads as wet.
+    if (s instanceof THREE.MeshLambertMaterial && look.atmo) { this.soakLow.push([s, darken * 1.15, s.color.r]); return; }
     if (!(s instanceof THREE.MeshStandardMaterial)) return;
     this.soak.push([s, s.roughness, s.roughness * wetRough, darken, s.envMapIntensity, tone]);
     s.color.setScalar(tone);
@@ -266,7 +271,7 @@ export class CityMaterials {
 
   /**
    * w: 0 = dry, 1 = soaked (sky.wet). Wet ground is darker, because water fills the pores that
-   * scatter light, and smoother, so it picks up the sky and the lamps. Does nothing on low.
+   * scatter light, and smoother, so it picks up the sky and the lamps. On low it only darkens (unless ?grade=0).
    */
   setWet(w: number): void {
     w = Math.max(0, Math.min(1, w));
@@ -280,6 +285,7 @@ export class CityMaterials {
       m.color.setScalar(tone * (1 - darken * k));
       m.envMapIntensity = env * (1 + 1.5 * k);
     }
+    for (const [m, darken, tone] of this.soakLow) m.color.setScalar(tone * (1 - darken * k));
   }
 
   /**

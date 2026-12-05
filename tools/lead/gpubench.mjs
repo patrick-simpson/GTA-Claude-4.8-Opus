@@ -31,6 +31,7 @@ const SC = {
   campus: { land: 1, time: 13, at: [-420, -2440, 0.7] },
   river: { land: 1, time: 13, at: [232, -1800, 1.57] },
 }[name];
+if (opt.hour !== undefined) SC.time = Number(opt.hour); // e.g. --hour 18.9 for golden hour (unit 9's light shafts)
 const query = ['q=' + (opt.q ?? 'high'), 'save=0', 'net=0', (typeof opt.query === 'string' && /xmas=/.test(opt.query) ? '' : 'xmas=0'), SC.land ? 'bridge=8&stage=4' : '', typeof opt.query === 'string' ? opt.query : ''].filter(Boolean).join('&');
 const server = await createServer({ root: ROOT, logLevel: 'error', clearScreen: false, optimizeDeps: { noDiscovery: true, include: [] },
   cacheDir: path.join(os.tmpdir(), 'pc-vite-' + process.pid), server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
@@ -72,6 +73,10 @@ try {
       noCloud: () => hide(window.__storm.tornado.cloud),
       noShells: () => { const u = window.__storm.tornado.shells.map(hide); return () => u.forEach((f) => f()); },
       noRain: () => hide(g.sky.rain),
+      // quality-dec4 unit 9 (core/look.ts): the colour cube (the composite falls back to its old grade), the air in the fog chunk, the light shafts.
+      noLut: () => { const L = window.__look, v = L.lutOn.value; L.lutOn.value = 0; return () => { L.lutOn.value = v; }; },
+      noAir: () => { const A = window.__look.LOOK_AIR, a = A.a.x, d = A.d.w; A.a.x = 0; A.d.w = 0; return () => { A.a.x = a; A.d.w = d; }; },
+      noShafts: () => hide(g.scene.getObjectByName('sunShafts') ?? { visible: false }),
       halfRes: () => { const r = g.renderer.getPixelRatio(); g.renderer.setPixelRatio(r * 0.5); g.post.setSize(innerWidth, innerHeight, r * 0.5); return () => { g.renderer.setPixelRatio(r); g.post.setSize(innerWidth, innerHeight, r); }; },
     };
     const acc = {}, cpus = {}; for (const k of cfgNames) acc[k] = [];
