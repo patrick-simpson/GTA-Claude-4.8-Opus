@@ -26,6 +26,7 @@
 import * as THREE from 'three';
 import type { Game } from '../core/game';
 import { isWater, groundAt } from '../world/plan';
+import { mergeStatic } from '../world/mergeStatic';
 import { waterLevelAt } from '../world/mainland';
 import { POND_LEVEL, inPondBox, pondSD } from '../world/dithersPond';
 import { seaY } from '../world/sea';
@@ -204,6 +205,8 @@ export class Fishing {
       board.position.set(0, 1.75, 0.07);
       const back = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.05, 0.06), post); back.position.set(0, 1.75, 0);
       g.add(a, b, back, board);
+      // Posts and back share a material: one draw for the three (round 3 unit 4).
+      mergeStatic(g, [a, b, back]);
       this.signs.push(g); this.root.add(g);
     }
   }

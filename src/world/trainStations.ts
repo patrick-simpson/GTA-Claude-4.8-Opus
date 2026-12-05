@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { Game } from '../core/game';
 import { groundAt } from './plan';
 import { Batch } from './batch';
+import { mergeStatic } from './mergeStatic';
 import { STATIONS, type RailStation } from './railway';
 
 /** Platform edge to the track's centre line, and the platform's width, meters: the coaches' sides stand 1.55 m out. */
@@ -104,6 +105,8 @@ export function buildStationMeshes(game: Game): THREE.Group {
       }
     }
   }
+  // A station's four board faces share its texture: one draw a station (round 3 unit 4).
+  mergeStatic(root, [...root.children]);
   const mesh = new THREE.Mesh(b.toGeometry(), game.world.mats.flat);
   mesh.castShadow = game.quality.shadows; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
   root.add(mesh);

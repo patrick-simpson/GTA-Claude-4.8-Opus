@@ -9,6 +9,7 @@ import type { Game } from '../core/game';
 import type { Route } from '../sim/busRoutes';
 import { groundAt } from './plan';
 import { Batch } from './batch';
+import { mergeStatic } from './mergeStatic';
 import { LINES } from '../sim/busRoutes';
 
 export interface Station {
@@ -18,6 +19,8 @@ export interface Station {
   hw: number;
   /** The (route index, stop index) pairs that call here. */
   items: { r: number; j: number }[];
+  /** While building: the stop's flag, its corner of the atlas. */
+  signGeo?: THREE.PlaneGeometry;
 }
 
 const INK = '#14213d', BONE = '#f2e8cf';
@@ -34,6 +37,22 @@ export function buildStations(game: Game, routes: readonly Route[]): Station[] {
     });
   });
   const b = new Batch(), glass = new Batch(), root = new THREE.Group();
+  // Every stop's flag on one atlas (256 px a stop, as before), so all the flags in a city tile are one draw (round 3 unit 4).
+  const COLS = 8, ROWS = Math.max(1, Math.ceil(out.length / COLS));
+  const atlas = document.createElement('canvas');
+  atlas.width = 256 * COLS; atlas.height = 256 * ROWS;
+  const ax = atlas.getContext('2d') as CanvasRenderingContext2D;
+  const tex = new THREE.CanvasTexture(atlas);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, color: 0xe6e6e6 });
+  const faces: THREE.Mesh[] = [];
+  out.forEach((st, k) => {
+    const col = k % COLS, row = Math.floor(k / COLS);
+    ax.drawImage(sign(st), col * 256, row * 256);
+    const geo = new THREE.PlaneGeometry(1.15, 1.15), uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (col + uv.getX(i)) / COLS, (ROWS - row - 1 + uv.getY(i)) / ROWS);
+    st.signGeo = geo;
+  });
   for (const st of out) {
     const hd = st.h, tx = Math.sin(hd), tz = Math.cos(hd);
     // Point u along the travel, w toward the kerb.
@@ -55,11 +74,10 @@ export function buildStations(game: Game, routes: readonly Route[]): Station[] {
     b.cyl(qx, groundAt(qx, qz), qz, 0.06, 0.06, 3.5, 0x2b3138, 8);
     game.col.addProp(qx, qz, 0.1, groundAt(qx, qz) + 3.4, 'post', false).hard = true;
     // The flag: two faces back to back, square to the lane (readable from the road and from the pavement).
-    const tex = sign(st);
-    const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, color: 0xe6e6e6 });
     const gy = groundAt(qx, qz);
     for (const f of [0, 1]) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), mat);
+      const m = new THREE.Mesh(st.signGeo, mat);
+      faces.push(m);
       // A plane faces +z; turned to face along the travel direction or against it (square to the street).
       const dir = f ? 1 : -1;
       m.rotation.y = f ? hd : hd + Math.PI;
@@ -68,6 +86,8 @@ export function buildStations(game: Game, routes: readonly Route[]): Station[] {
       root.add(m);
     }
   }
+  mergeStatic(root, faces);
+  for (const st of out) delete st.signGeo;
   const mesh = new THREE.Mesh(b.toGeometry(), game.world.mats.flat);
   mesh.castShadow = game.quality.shadows; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
   root.add(mesh);
@@ -80,7 +100,7 @@ export function buildStations(game: Game, routes: readonly Route[]): Station[] {
   return out;
 }
 
-function sign(st: Station): THREE.CanvasTexture {
+function sign(st: Station): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 256;
   const x = c.getContext('2d') as CanvasRenderingContext2D;
@@ -96,7 +116,7 @@ function sign(st: Station): THREE.CanvasTexture {
   return finishSign(c, st);
 }
 
-function finishSign(c: HTMLCanvasElement, st: Station): THREE.CanvasTexture {
+function finishSign(c: HTMLCanvasElement, st: Station): HTMLCanvasElement {
   const x = c.getContext('2d') as CanvasRenderingContext2D;
   const n = st.items.length;
   st.items.forEach((it, i) => {
@@ -110,7 +130,5 @@ function finishSign(c: HTMLCanvasElement, st: Station): THREE.CanvasTexture {
     x.fillText(d.short, bx + 44, y + 22, 164);
   });
   void n;
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
+  return c;
 }

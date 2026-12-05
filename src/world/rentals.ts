@@ -22,6 +22,7 @@ import { LOOKOUT, pondNear } from './dithersPond';
 import { FOOTBRIDGE_Z, RIVER_HW, riverX } from './mainland';
 import { SPECS, isCycleKind, type VehicleKind } from '../ent/vehicleSpecs';
 import type { Box } from './collide';
+import { mergeStatic } from './mergeStatic';
 
 const PRICE = 1;
 /** A bike left alone this long, and this far from the player, is taken back to a dock, s and m. */
@@ -176,6 +177,7 @@ export class Rentals {
     const steel = new THREE.MeshStandardMaterial({ color: 0x9aa3a8, metalness: 0.6, roughness: 0.4 });
     const pad = new THREE.MeshStandardMaterial({ color: 0x2f3a36, roughness: 0.95 });
     const post = new THREE.MeshStandardMaterial({ color: 0x23272b, roughness: 0.6 });
+    const racks: THREE.Object3D[] = [];
     for (const d of DEFS) {
       const at = this.clearSpot(d), s = Math.sin(at.h), c = Math.cos(at.h), n = d.kinds.length;
       const gy = groundAt(at.x, at.z);
@@ -204,7 +206,7 @@ export class Rentals {
       back.position.set(mastX + 0.85, 2.3, 0.87); back.rotation.y = Math.PI; grp.add(back);
       const arm = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.05, 0.05), post);
       arm.position.set(mastX + 0.85, 2.58, 0.9); grp.add(arm);
-      this.root.add(grp);
+      this.root.add(grp); racks.push(grp);
       const dock: Dock = { name: d.name, short: d.short, x: at.x, z: at.z, h: at.h, slots: [], board };
       for (let i = 0; i < n; i++) {
         const a = (i - (n - 1) / 2) * SLOT_GAP;
@@ -214,6 +216,8 @@ export class Rentals {
       this.docks.push(dock);
       for (const sl of dock.slots) this.rack(sl);
     }
+    // The racks never move: one draw per material and city tile instead of seven per dock (round 3 unit 4).
+    mergeStatic(this.root, racks);
     this.built = true;
     void g;
   }

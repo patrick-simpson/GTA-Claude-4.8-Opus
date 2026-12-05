@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import type { Game } from '../core/game';
 import { Batch } from './batch';
+import { mergeStatic } from './mergeStatic';
 import { groundAt } from './plan';
 import { DOCKS, departures, ferryPlan, FERRIES, type Dock } from './ferryRoute';
 
@@ -299,6 +300,7 @@ export function buildFerryDocks(game: Game): THREE.Group {
   const mesh = new THREE.Mesh(b.toGeometry(), game.world.mats.flat);
   mesh.castShadow = game.quality.shadows; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
   root.add(mesh);
+  const faces: THREE.Mesh[] = [];
   for (const bd of boards) {
     const mat = new THREE.MeshBasicMaterial({ map: bd.tex, toneMapped: false, color: 0xdddddd });
     for (const f of [0, 1]) {
@@ -307,9 +309,11 @@ export function buildFerryDocks(game: Game): THREE.Group {
       const off = f ? -0.1 : 0.1;
       m.position.set(bd.x + Math.sin(bd.ry) * off, bd.y, bd.z + Math.cos(bd.ry) * off);
       m.matrixAutoUpdate = false; m.updateMatrix();
-      root.add(m);
+      root.add(m); faces.push(m);
     }
   }
+  // Both faces of a board share its texture: one draw a board (round 3 unit 4).
+  mergeStatic(root, faces);
   root.matrixAutoUpdate = false;
   game.scene.add(root);
   return root;

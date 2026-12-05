@@ -14,6 +14,7 @@
 // race pays in full once and a fraction after.
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../core/game';
 import type { Person, Vehicle } from '../core/api';
 import type { Blip } from '../ui/hud';
@@ -109,7 +110,10 @@ export class Activities {
   /** Which job has the floor ('taxi' | 'courier' | 'tow' | 'race'), else ''. */
   job = '';
 
+  /** Where each duck stands, turns and whether it is still out: not in the scene, only read into the three instanced meshes below. */
   private readonly duckMesh: THREE.Group[] = [];
+  /** Every duck in three draws (gold, bill, eyes) instead of six each (round 3 unit 4). Rewritten through game.flip. */
+  private duckParts: THREE.InstancedMesh[] = [];
   private t = 0;
   private awayT = 0;
   // taxi (game/taxi.ts): the fares, the meter and the shift
@@ -560,27 +564,47 @@ export class Activities {
     const eye = new THREE.MeshBasicMaterial({ color: 0x14213d });
     const body = new THREE.SphereGeometry(0.3, 16, 12), head = new THREE.SphereGeometry(0.19, 14, 10), bill = new THREE.ConeGeometry(0.08, 0.2, 10), dot = new THREE.SphereGeometry(0.03, 6, 6);
     bill.rotateX(Math.PI / 2);
-    for (let i = 0; i < this.ducks.length; i++) {
+    // The six parts of a duck, baked into three shapes in the duck's own space: the gold (body, tail, head), the bill, the eyes.
+    const part = (src: THREE.BufferGeometry, sx: number, sy: number, sz: number, x: number, y: number, z: number): THREE.BufferGeometry =>
+      src.clone().applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz)));
+    const goldGeo = mergeGeometries([part(body, 1, 0.78, 1.25, 0, 0.24, 0), part(head, 0.6, 0.5, 0.7, 0, 0.36, -0.34), part(head, 1, 1, 1, 0, 0.56, 0.2)])!;
+    const billGeo = part(bill, 1.5, 0.7, 1, 0, 0.53, 0.42);
+    const eyeGeo = mergeGeometries([part(dot, 1, 1, 1, 0.09, 0.62, 0.35), part(dot, 1, 1, 1, -0.09, 0.62, 0.35)])!;
+    const n = this.ducks.length;
+    this.duckParts = [new THREE.InstancedMesh(goldGeo, gold, n), new THREE.InstancedMesh(billGeo, beak, n), new THREE.InstancedMesh(eyeGeo, eye, n)];
+    this.duckParts[0].castShadow = true;
+    // Their own program key: three would otherwise hand an instanced standard material the program of another one with the
+    // same settings, and the snowbanks' (userData.noSnow, world/snowCover.ts) has no snow term, so the ducks lost theirs.
+    for (const m of [gold, beak]) m.customProgramCacheKey = () => 'duck|snow';
+    for (let i = 0; i < n; i++) {
       const d = this.ducks[i], grp = new THREE.Group();
-      const b = new THREE.Mesh(body, gold); b.scale.set(1, 0.78, 1.25); b.position.y = 0.24;
-      const tail = new THREE.Mesh(head, gold); tail.scale.set(0.6, 0.5, 0.7); tail.position.set(0, 0.36, -0.34);
-      const h = new THREE.Mesh(head, gold); h.position.set(0, 0.56, 0.2);
-      const k = new THREE.Mesh(bill, beak); k.scale.set(1.5, 0.7, 1); k.position.set(0, 0.53, 0.42);
-      const e1 = new THREE.Mesh(dot, eye); e1.position.set(0.09, 0.62, 0.35);
-      const e2 = new THREE.Mesh(dot, eye); e2.position.set(-0.09, 0.62, 0.35);
-      grp.add(b, tail, h, k, e1, e2);
-      for (const m of [b, tail, h]) m.castShadow = true;
       grp.position.set(d.x, groundAt(d.x, d.z), d.z);
       grp.rotation.y = i * 1.7;
       grp.visible = !save.data.ducks.includes(i);
-      this.game.scene.add(grp);
       this.duckMesh.push(grp);
+      this.putDuck(i);
+    }
+    for (const m of this.duckParts) {
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      // Spread over the whole town: never culled as one (three draws), and bobbing ducks move their instances every frame.
+      m.frustumCulled = false;
+      this.game.flip.mesh(m);
+      this.game.scene.add(m);
     }
     void PIER_HEAD; void XS; void ZS;
   }
 
+  private static readonly ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+
+  /** Copy duck i's place (or nothing, once it is picked up) into its three instances. */
+  private putDuck(i: number): void {
+    const m = this.duckMesh[i];
+    if (m.visible) m.updateMatrix();
+    for (const p of this.duckParts) { p.setMatrixAt(i, m.visible ? m.matrix : Activities.ZERO); p.instanceMatrix.needsUpdate = true; }
+  }
+
   /** Put every duck back (a new game). */
-  resetDucks(): void { for (let i = 0; i < this.duckMesh.length; i++) this.duckMesh[i].visible = !save.data.ducks.includes(i); }
+  resetDucks(): void { for (let i = 0; i < this.duckMesh.length; i++) { this.duckMesh[i].visible = !save.data.ducks.includes(i); this.putDuck(i); } }
 
   private tickDucks(dt: number): void {
     const g = this.game, p = g.player, reach = p.vehicle ? 3.2 : 1.7;
@@ -590,9 +614,10 @@ export class Activities {
       if (!m.visible) continue;
       const d = this.ducks[i], dd = Math.hypot(p.x - d.x, p.z - d.z);
       if (dd > 140) continue;
-      if (!still) { m.rotation.y += dt * 1.6; m.position.y = groundAt(d.x, d.z) + 0.12 + Math.sin(this.t * 2.2 + i) * 0.07; }
+      if (!still) { m.rotation.y += dt * 1.6; m.position.y = groundAt(d.x, d.z) + 0.12 + Math.sin(this.t * 2.2 + i) * 0.07; this.putDuck(i); }
       if (dd > reach) continue;
       m.visible = false;
+      this.putDuck(i);
       save.data.ducks.push(i);
       const n = save.data.ducks.length;
       p.money += 50; save.credit(50); save.data.stats.earned += 50;

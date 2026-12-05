@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import type { Game } from '../core/game';
 import { groundAt } from './plan';
+import { mergeStatic } from './mergeStatic';
 import type { BoardPage } from '../game/leaderboard';
 
 const INK = '#14213d', BONE = '#f2e8cf', VERMILION = '#e4572e', MUSTARD = '#f0a202';
@@ -55,6 +56,8 @@ export class LeaderBillboard {
     this.group.rotation.y = hd;
     game.scene.add(this.group);
     this.group.updateMatrixWorld(true);
+    // Eleven parts in four materials: four draws (round 3 unit 4).
+    mergeStatic(this.group, [...this.group.children]);
     for (const o of this.group.children) o.matrixAutoUpdate = false;
     // The mast stops cars and people.
     const mx = x - Math.sin(hd) * 0.6, mz = z - Math.cos(hd) * 0.6;
