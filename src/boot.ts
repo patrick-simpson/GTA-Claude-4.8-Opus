@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { Game } from './core/game';
+import { captureTown } from './world/townRefl';
 import { assets } from './core/assets';
 import { carFiles, wantsCarMaps } from './ent/vehicleAssets';
 import { PEOPLE_FILES } from './ent/characterAssets';
@@ -93,10 +94,10 @@ const hooks = {
   /** Open the mainland up to stage n (0 = only the landing, 4 = everything). Finishes the bridge if it is not. */
   stage(n: number): void { progress.setStage(n); },
   /** Spawn a vehicle (default: 8 m ahead of the player) and return its id. */
-  spawnVehicle(kind: VehicleKind = 'sedan', x?: number, z?: number, h?: number): number {
+  spawnVehicle(kind: VehicleKind = 'sedan', x?: number, z?: number, h?: number, color?: number): number {
     const p = game.player;
     const hh = h ?? p.h;
-    const v = game.vehicles.spawn(kind, x ?? p.x + Math.sin(p.h) * 8, z ?? p.z + Math.cos(p.h) * 8, hh);
+    const v = game.vehicles.spawn(kind, x ?? p.x + Math.sin(p.h) * 8, z ?? p.z + Math.cos(p.h) * 8, hh, color);
     return v.id;
   },
   /** Put the player straight into a vehicle: by id, or the nearest one, or a fresh one of `kind`. */
@@ -110,6 +111,13 @@ const hooks = {
     p.enter(v, true);
     game.cam.snap();
     return v.id;
+  },
+  /** tools/refl/bake.mjs: photograph the town round (x, y, z) for the pre-made reflections (world/townRefl.ts). */
+  captureTown(x: number, y: number, z: number, size = 128) { return captureTown(game, x, y, z, size); },
+  /** The town reflection's state: pictures in, and the sun's height (for picking golden hour). */
+  townRefl(bench = 0): { ready: boolean; sunY: number; count: number; ms: number } {
+    const t = game.sky.town;
+    return { ready: !!t?.ready, sunY: +game.sky.sunDir.y.toFixed(3), count: t?.count ?? 0, ms: t && bench > 0 ? +t.bench(game.renderer, bench).toFixed(3) : 0 };
   },
   /** Pin the camera for a screenshot: view(x, y, z, tx, ty, tz). Call view() with no arguments to release it. */
   view(x?: number, y?: number, z?: number, tx = 0, ty = 0, tz = 0): void {

@@ -296,9 +296,24 @@ export class CityMaterials {
   setEnv(env: THREE.Texture | null): void {
     if (this.env === env) return;
     this.env = env;
-    for (const m of this.std) m.envMap = env;
+    for (const m of this.std) m.envMap = m === this.facade[0] && this.glassEnv ? this.glassEnv : env;
   }
   private env: THREE.Texture | null = null;
+
+  /**
+   * The glass towers mirror the town's pre-made reflection (townRefl.ts) instead of the bare sky, on medium and low
+   * (high leaves its towers as they were tuned). Low's towers are matte Lambert and had no reflection at all: they get
+   * 15% of the picture added, one cube look-up a pixel and one more program. `cube` is the same picture unblurred:
+   * three.js reads only a plain cube in a Lambert material (a prefiltered map gives it nothing).
+   */
+  setGlassEnv(env: THREE.Texture | null, cube: THREE.Texture | null): void {
+    if (this.glassEnv === env || this.quality.name === 'high') return;
+    this.glassEnv = env;
+    const g = this.facade[0];
+    if (g instanceof THREE.MeshStandardMaterial) g.envMap = env ?? this.env;
+    else { g.envMap = cube; g.combine = THREE.AddOperation; g.reflectivity = 0.15; g.needsUpdate = true; }
+  }
+  private glassEnv: THREE.Texture | null = null;
 
   /** Every material, for a pass that needs to touch them all (the bug bash's wireframe toggle, disposal). */
   get all(): THREE.Material[] {

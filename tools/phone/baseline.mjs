@@ -6,6 +6,7 @@
 //   node tools/phone/baseline.mjs --q auto,low,medium --secs 8 --cpu 4 --out tools/phone/after-unit8.json
 //   node tools/phone/baseline.mjs --phone              measure a REAL phone over adb/CDP (needs `adb devices` to list one)
 //   --dist     run the scenes on the production build in dist/ too (the source server has no .ktx2 pictures)
+//   --townrefl 0  add ?townrefl=0 (no pre-made town reflections: the before half of round3 unit 4)
 //   --ktx 0    add ?ktx=0 (the build's original .webp pictures instead of its .ktx2): the before half of unit 8's before/after
 // texMB counts a compressed texture by its real mip bytes (BC7/ASTC/ETC2 as transcoded), others as w*h*4 (+1/3 mips),
 // over every texture a scene material reaches, its own uniforms included (custom shaders).
@@ -45,6 +46,8 @@ const DEVICE = { viewport: { width: 915, height: 412 }, deviceScaleFactor: 2.625
 const KTXQ = (opt.ktx !== undefined && String(opt.ktx) === '0' ? '&ktx=0' : '')
   // --grade 0: the film look of quality-dec4 unit 9 off (core/look.ts), for its before-numbers.
   + (opt.grade !== undefined && String(opt.grade) === '0' ? '&grade=0' : '')
+  // --townrefl 0: the town's pre-made reflections off (src/world/townRefl.ts, round3 unit 4), for its before-numbers.
+  + (opt.townrefl !== undefined && String(opt.townrefl) === '0' ? '&townrefl=0' : '')
   // --paint 0: the city's sheets painted at start-up instead of the pre-painted files (unit 10's before-numbers).
   + (opt.paint !== undefined && String(opt.paint) === '0' ? '&paint=0' : '')
   // --ao 0: no baked contact shadow (unit 10's before-numbers for it).

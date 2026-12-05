@@ -27,6 +27,7 @@ import { Snowfall } from '../fx/snow';
 installSnowCover(true);
 import { RNG, clamp01, lerp, smooth } from '../core/util';
 import { WATER_Y } from './plan';
+import { TownReflections, urbanAt } from './townRefl';
 
 // ── Time-of-day palette ──────────────────────────────────────────────────────
 
@@ -558,10 +559,14 @@ export class Sky implements SkyApi {
   private readonly envCam: THREE.CubeCamera;
   private readonly envScene = new THREE.Scene();
   private envRT: THREE.WebGLRenderTarget | null = null;
-  private readonly envSig = new Float32Array(16);
-  private readonly sig = new Float32Array(16);
+  private readonly envSig = new Float32Array(17);
+  private readonly sig = new Float32Array(17);
   private envAt = -1e9;
   private envForce = true;
+  /** The town laid over this sky for paint and glass (townRefl.ts), re-made with the sky's own map. */
+  readonly town: TownReflections | null;
+  /** Weights for day, golden hour, night and storm at the last re-bake (the grade's moods). */
+  private readonly mood = new Float32Array(4);
 
   // Horizon colours before the view direction picks between them; onBeforeRender finishes the job.
   private readonly horBase = new THREE.Color();
@@ -708,6 +713,10 @@ export class Sky implements SkyApi {
     this.pmrem.compileCubemapShader();
     this.envCube = new THREE.WebGLCubeRenderTarget(ENV_SIZE, { type: THREE.HalfFloatType, generateMipmaps: false });
     this.envCam = new THREE.CubeCamera(0.1, 10, this.envCube);
+    // High's cars swap this for their live street cube at its first picture: the same size keeps their program the same.
+    // ?townrefl=0: none at all, everything as before (the A/B for tools/phone/baseline.mjs --townrefl 0).
+    this.town = new URLSearchParams(location.search).get('townrefl') === '0' ? null : new TownReflections(renderer, quality.name === 'low' ? 64 : 128);
+    if (this.town) this.town.onReady = () => { this.envForce = true; };
     const envDome = new THREE.Mesh(box, new THREE.ShaderMaterial({
       uniforms: this.uniforms, vertexShader: DOME_VERT, fragmentShader: DOME_FRAG, defines: { ENV: 1 },
       side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false,
@@ -1079,6 +1088,9 @@ export class Sky implements SkyApi {
     s[6] = gnd.r; s[7] = gnd.g; s[8] = gnd.b; s[9] = cl.r; s[10] = cl.g; s[11] = cl.b;
     s[12] = (u.uCover.value as number) * 0.5; s[13] = this.sunDir.x * 0.2; s[14] = this.sunDir.y * 0.2;
     s[15] = Math.min(1, (u.uHaze.value as number)) * 0.5;
+    // Where the eye is: the town's picture fades out away from the city's blocks (townRefl.ts).
+    const eye = this.game.camera.position, urban = this.town ? urbanAt(this.game.plan?.districtAt(eye.x, eye.z) ?? null) : 1;
+    s[16] = urban * 0.6;
     let d = 0;
     for (let i = 0; i < s.length; i++) d += Math.abs(s[i] - e[i]);
     const now = performance.now();
@@ -1103,6 +1115,12 @@ export class Sky implements SkyApi {
     }
     this.envCam.update(r, this.envScene);
     for (let i = 0; i < 3; i++) cols[i].copy(keep[i]);
+    // The town's mood, weighed as filmLook weighs the grade's.
+    const sy = this.sunDir.y, dark = this._night, sunny = this.w[W.sun];
+    const golden = (1 - dark) * smooth((sy + 0.04) / 0.1) * (1 - smooth((sy - 0.14) / 0.24)) * clamp01(sunny * 1.4 - 0.2);
+    const storm = clamp01(0.75 * (1 - sunny)) * (1 - 0.6 * dark), k = 1 - storm, m = this.mood;
+    m[0] = Math.max(0, 1 - golden - dark) * k; m[1] = golden * k; m[2] = dark * k; m[3] = storm;
+    this.town?.refresh(r, this.envCube.texture, m, urban);
     this.envRT = this.pmrem.fromCubemap(this.envCube.texture, this.envRT);
     g.scene.environment = this.envRT.texture;
     this.faceFog(g.camera);

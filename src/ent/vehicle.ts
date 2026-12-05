@@ -802,22 +802,26 @@ export class Vehicles implements VehiclesApi {
   /** Each enrolled material's own reflection strength, and the night it was last scaled for (see ENV_NIGHT). */
   private envBase: number[] = [];
   private envNight = 0;
+  /** How much of the painted-on sky sheen is kept: less where a real reflection carries the look. */
+  private sheenK = 1;
   /** The lamps' reach toward the eye on a wet road (see lamps()). A switch for tools/bench.mjs's A/B; takes effect at the next update. */
   wetReach = true;
   /** CPU milliseconds the capture has cost: the frame just drawn, and the worst frame so far (for the bench). */
   envMs = 0; envMax = 0;
 
   constructor(private game: Game) {
+    // With the street itself to reflect, the painted-on sky sheen steps back to a trace (k); with the town's pre-made
+    // reflection (world/townRefl.ts: low and medium) it steps back part of the way.
+    const local = game.quality.name === 'high' && new URLSearchParams(location.search).get('carenv') !== '0';
+    const town = !!(game.sky as Game['sky'] | undefined)?.town;
+    const k = this.sheenK = local ? 0.3 : town ? (game.quality.name === 'low' ? 0.75 : 0.6) : 1;
     this.paintMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.3, envMapIntensity: 1.3 });
-    sheen(this.paintMat, this.sky, 'paint', 0, 0.3, 0.1, 0, 0, false, true);
+    sheen(this.paintMat, this.sky, 'paint', 0, 0.3 * k, 0.1 * k, 0, 0, false, true);
     this.trimMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.7 });
     // Ink navy lifted toward the sea. Near-black metal showed only what the environment gave it, which by day was nothing.
     this.glassMat = new THREE.MeshStandardMaterial({ color: 0x1d3a52, metalness: 0.3, roughness: 0.15, envMapIntensity: 1.6 });
     this.glassTintMat = this.glassMat.clone();
     this.glassTintMat.vertexColors = true;
-    // With the street itself to reflect, the painted-on sky sheen steps back to a trace (k).
-    const local = game.quality.name === 'high' && new URLSearchParams(location.search).get('carenv') !== '0';
-    const k = local ? 0.3 : 1;
     if (local) {
       this.envRT = new THREE.WebGLCubeRenderTarget(ENV_SIZE, { type: THREE.HalfFloatType, generateMipmaps: false });
       this.envCam = new THREE.CubeCamera(0.5, 600, this.envRT);
@@ -833,6 +837,8 @@ export class Vehicles implements VehiclesApi {
     this.wheelGeo = wheelGeometry();
     // Phones keep the cheap paint: a clearcoat is a second specular lobe on every pixel of every car.
     const low = game.quality.name === 'low';
+    // Without the live cube the plain paint and the far glass read the town's pre-made reflection too.
+    if (!local) { this.mirror(this.paintMat, 1.3); this.mirror(this.glassMat, 1.6); }
     this.bodyMat = low ? this.paintMat : this.coat(null, false);
     this.bodyNear = low ? this.paintMat : this.coat(null, true);
     this.detailMat = this.mirror(detailMaterial(), 1.25);
@@ -1990,7 +1996,7 @@ export class Vehicles implements VehiclesApi {
     if (maps) { m.aoMap = maps.ao; m.aoMapIntensity = 0.6; }
     // Flake is worked out per pixel and shows only within a few meters, so only the showroom level pays for it.
     if (local) sheen(m, this.sky, flake ? 'coatf' : 'coat', 0, 0.06, 0.02, 0, 0.1, false, true, true, flake, true);
-    else sheen(m, this.sky, flake ? 'coatf' : 'coat', 0, 0.3, 0.1, 0, 0.55, false, true, true, flake);
+    else sheen(m, this.sky, flake ? 'coatf' : 'coat', 0, 0.3 * this.sheenK, 0.1 * this.sheenK, 0, 0.55, false, true, true, flake);
     return this.mirror(m, 1.6);
   }
 
@@ -2052,11 +2058,13 @@ export class Vehicles implements VehiclesApi {
 
   /** Enrol a material for the local reflection cube: it reads the cube (at this strength) from the start. */
   private mirror<T extends THREE.MeshStandardMaterial>(m: T, intensity: number): T {
-    if (!this.envRT) return m;
+    // The town's pre-made reflection (world/townRefl.ts): low and medium's for good, high's until the live cube's first picture.
+    const town = (this.game.sky as Game['sky'] | undefined)?.town?.texture ?? null;
+    if (!this.envRT) { if (town) m.envMap = town; return m; }
     this.envMats.push(m);
     this.envBase.push(intensity);
     m.envMapIntensity = intensity * (1 - ENV_NIGHT * this.envNight);
-    m.envMap = this.envRT.texture;
+    m.envMap = town ?? this.envRT.texture;
     return m;
   }
 
