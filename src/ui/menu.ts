@@ -129,7 +129,7 @@ export class Menu {
   <div class="mn-tabs" role="tablist">${TABS.map((t, i) => `<button type="button" class="mn-tab" role="tab" data-tab="${i}"><small>${i + 1}</small>${t}</button>`).join('')}</div>
   <div class="mn-body">
     <section class="mn-pane mn-map"><canvas></canvas>
-      <div class="mn-maphelp mn-lbl">Drag to move · wheel or pinch to zoom · click to set a waypoint · click it again to clear · Places: pick one, then Travel there · Race Builder: make your own street race · Convoy: set a waypoint, then press . (or the Places panel button) to lead one, or to join one in town</div>
+      <div class="mn-maphelp mn-lbl" title="Drag to move, wheel or pinch to zoom, click to set a waypoint">Drag to move · wheel or pinch to zoom · click to set a waypoint · click it again to clear · Places: pick one, then Travel there · Race Builder: make your own street race · Convoy: set a waypoint, then press . (or the Places panel button) to lead one, or to join one in town</div>
     </section>
     <section class="mn-pane mn-scroll"></section>
     <section class="mn-pane mn-scroll"></section>
@@ -753,7 +753,7 @@ export class Menu {
     const legend = 'CHART No. 4 · NOT FOR NAVIGATION    ● work   R race   J jump   Y yard   ◆ waypoint';
     c.font = '600 10px "IBM Plex Mono", monospace';
     const lw = c.measureText(legend).width + 16;
-    if (lw < w - bar * k - 60) { c.fillStyle = BONE; c.fillRect(w - lw - 10, h - 32, lw, 22); c.strokeRect(w - lw - 10, h - 32, lw, 22); text(legend, w - lw / 2 - 10, h - 21, 10, INK, false); }
+    if (lw < w - bar * k - 60) { c.fillStyle = BONE; c.fillRect(w - lw - 10, h - 70, lw, 22); c.strokeRect(w - lw - 10, h - 70, lw, 22); text(legend, w - lw / 2 - 10, h - 59, 10, INK, false); }
   }
 
   // ── PROGRESS ───────────────────────────────────────────────────────────────

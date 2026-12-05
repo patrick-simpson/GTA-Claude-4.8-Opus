@@ -238,7 +238,7 @@ export class TouchUI {
     const emote = act('t-emote always top', '', 'Emote', 'emote');
     emote.id = 'emote';
     emote.el.style.cssText = 'right:var(--sr);top:calc(var(--st) + var(--pw) + var(--mh) * 2 + 3 * var(--g));width:var(--pw);height:var(--mh);font-size:calc(10px * var(--km));letter-spacing:0;';
-    // Quick chat (game/chat.ts): one tap or a long press opens the wheel. Beside EMOTE.
+    // Quick chat (game/chat.ts): one tap or a long press opens the wheel. Under EMOTE.
     const chat = act('t-chat always top', '', 'Chat', 'chat');
     chat.id = 'chat';
     chat.el.style.cssText = 'right:calc(var(--sr) + var(--pw) + var(--g));top:calc(var(--st) + var(--pw) + var(--mh) * 2 + 3 * var(--g));width:var(--pw);height:var(--mh);font-size:calc(10px * var(--km));letter-spacing:0;';

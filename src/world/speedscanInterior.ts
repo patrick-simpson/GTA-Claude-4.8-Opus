@@ -14,6 +14,7 @@
 // (each press the next one) and the car goes a moment after the last press: doors close, the counter runs, the car is
 // swapped for the same car at the other landing while its doors are shut, the doors open.
 
+import { setGroundExtra2 } from './plan';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -93,6 +94,8 @@ export class SpeedScanInterior {
   constructor(private game: Game, private parent: THREE.Object3D, origin: { x: number; z: number }, private env: () => THREE.Texture | null) {
     this.low = game.quality.name === 'low';
     this.ox = origin.x; this.oz = origin.z;
+    // The lobby floor is 0.2, the street 0.16: stand on the tiles, not 4 cm into them (only where the street is that low).
+    if (!this.low) setGroundExtra2((x, z, b) => (b > 0.1 && b < 0.2 && x > this.ox - 31 && x < this.ox + 31 && z > this.oz - 14 && z < this.oz + 9.85 ? LEVELS[0].y : b));
     hqLink.interior = this;
     for (const g of [this.lobby, this.office, this.roof]) { g.visible = false; parent.add(g); }
     this.lobby.name = 'speedscan-lobby'; this.office.name = 'speedscan-office'; this.roof.name = 'speedscan-roof';
@@ -162,7 +165,8 @@ export class SpeedScanInterior {
     LEVELS.forEach((L, l) => {
       const into = L.kind === 'lobby' ? this.lobby : L.kind === 'office' ? this.office : L.kind === 'roof' ? this.roofCars : (this.floors?.groups.get(L.id!) ?? this.roofCars);
       CARS.forEach((cx, c) => {
-        const m = new THREE.Matrix4().makeTranslation(this.ox + cx, L.y, this.oz + CAR_Z);
+        // 4 mm up (14 mm on the code-built floors, whose floor plane is at 10 mm): the car's floor must not share a plane with the room slab under it (it z-fought, differently at every stop).
+        const m = new THREE.Matrix4().makeTranslation(this.ox + cx, L.y + (L.kind === 'floor' ? 0.014 : 0.004), this.oz + CAR_Z);
         if (carG) { const cm = new THREE.Mesh(carG, baked); cm.matrixAutoUpdate = false; cm.matrix.copy(m); into.add(cm); }
         for (const dir of [-1, 1]) {
           const leaf = new THREE.Mesh(leafG, leafMat);
@@ -291,7 +295,7 @@ export class SpeedScanInterior {
     if (this.phase === 'idle') {
       if (inCar >= 0) {
         const others = this.others(lvl);
-        text = `[G] Next floor · or press 1-${LEVELS.length}: ${LEVELS.map((L, i) => `${i + 1} ${L.label}${this.denial(i) === null ? '' : '🔒'}`).join('  ')}`;
+        text = `[G] Next floor · or press 1-${LEVELS.length}:  ${LEVELS.map((L, i) => `${i + 1} = ${/^\d+$/.test(L.label) ? 'Floor ' : ''}${L.label === 'L' ? 'Lobby' : L.label === 'R' ? 'Roof' : L.label}${this.denial(i) === null ? '' : '🔒'}`).join(' · ')}`;
         if (!others.length) text = 'The lifts are locked. Take the stairs.';
         this.hold[lvl][inCar] = Math.max(this.hold[lvl][inCar], 2);
         const dg = g.input.digit;
@@ -366,7 +370,7 @@ export class SpeedScanInterior {
       if (d < 0.15) { w.i = (w.i + 1) % w.path.length; w.wait = w.i === 0 || w.i === w.path.length - 1 ? 2 + Math.random() * 4 : 0; continue; }
       const v = 1.25, s = Math.min(d, v * dt);
       p.x += dx / d * s; p.z += dz / d * s; p.y = w.y;
-      p.h = Math.atan2(-dx, -dz); p.pose = 'walk'; p.speed = v;
+      p.h = Math.atan2(dx, dz); p.pose = 'walk'; p.speed = v;
     }
   }
 

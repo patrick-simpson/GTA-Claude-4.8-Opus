@@ -263,9 +263,14 @@ export const streetSurface = (): StreetSurface | null => SURF;
 let groundHint = -Infinity;
 export function setGroundHint(y = -Infinity): void { groundHint = y; }
 
+/** A second, independent layer (the SpeedScan lobby's tiled floor sits 4 cm above the street); same shape as groundExtra. */
+let groundExtra2: ((x: number, z: number, base: number) => number) | null = null;
+export function setGroundExtra2(f: ((x: number, z: number, base: number) => number) | null): void { groundExtra2 = f; }
+
 export function groundAt(x: number, z: number): number {
-  const b = groundBase(x, z);
-  return groundExtra === null ? b : groundExtra(x, z, b);
+  let b = groundBase(x, z);
+  if (groundExtra !== null) b = groundExtra(x, z, b);
+  return groundExtra2 === null ? b : groundExtra2(x, z, b);
 }
 
 function groundBase(x: number, z: number): number {

@@ -88,14 +88,23 @@ body.reduced-motion .mn-card, body.reduced-motion .mn-slip { animation: none; }
 .mn-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
 .mn-map canvas:active { cursor: grabbing; }
 .mn-maphelp {
+  /* In the strip the Race Builder and Places panels leave free (their bottom is 3.4em): never under their buttons. */
   position: absolute;
-  top: 0.6em;
+  bottom: 0.5em;
   left: 0.6em;
-  padding: 0.3em 0.7em;
+  right: 0.6em;
+  padding: 0.25em 0.7em;
   background: var(--bone);
   border: var(--rule) solid var(--ink);
-  font-size: 0.74em;
+  font-size: 0.68em;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  max-height: 3.1em;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   pointer-events: none;
+  z-index: 5;
 }
 
 /* Forms. */
@@ -269,6 +278,13 @@ body.reduced-motion .mn-card, body.reduced-motion .mn-slip { animation: none; }
 }
 @media (max-width: 560px) {
   .mn-form, .mn-form.mn-two { grid-template-columns: minmax(0, 1fr); }
+  /* All seven tabs stay reachable: smaller, in a row that scrolls sideways (the last one peeks, which is the cue). */
+  #menu .mn-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  #menu .mn-tabs::-webkit-scrollbar { display: none; }
+  #menu .mn-tab, #menu.touch .mn-tab { flex: none; font-size: 1.05em; padding: 0.3em 0.55em 0.32em; }
+  #menu .mn-tab small { display: none; }
+  #menu .mn-ft { flex-wrap: wrap; gap: 8px; }
+  #menu .mn-ft .mn-btn, #menu.touch .mn-ft .mn-btn { font-size: 1.1em; white-space: nowrap; }
 }
 
 /* Multiplayer: the current made-up name is the button's label; it may wrap on a narrow phone. */

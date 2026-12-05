@@ -44,6 +44,7 @@ export function nameText(n: readonly number[]): string {
   let s = '';
   for (let i = 0; i < n.length && i < LISTS.length; i++) {
     const l = LISTS[i], w = l[(((n[i] | 0) % l.length) + l.length) % l.length];
+    if (w.startsWith('(')) continue; // the bracketed jokes read as debug state: index kept (it is on the wire), word not shown
     s += (i ? ' ' : '') + w;
   }
   return s || 'Somebody';

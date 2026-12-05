@@ -530,6 +530,9 @@
   transition: transform 0.3s cubic-bezier(0.2, 0.85, 0.25, 1), opacity 0.25s linear;
 }
 .hud-keys.on { opacity: 1; transform: none; }
+/* Never over the radar (bottom-left, 18.5em tall): the card gives way and scrolls instead; smaller on narrow windows. */
+.hud-keys { max-height: calc(100% - 19.4em); overflow-y: auto; scrollbar-width: none; box-sizing: border-box; }
+@media (max-width: 900px) { .hud-keys { font-size: 0.82em; max-width: 60%; max-height: calc(100% - 23.8em); } }
 .hud-keys-hd {
   display: flex;
   justify-content: space-between;

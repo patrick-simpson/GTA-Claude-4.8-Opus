@@ -78,6 +78,8 @@ export class TownEvents {
   private calAt = -1e9;
   private cal = new Map<EventId, When>();
   private was = new Map<EventId, boolean>();
+  /** When each event's opening was last announced (real ms): a clock skip across its window must not announce it twice. */
+  private announced = new Map<EventId, number>();
   private told = new Set<string>();
   private readonly stages = new Map<EventId, Stage>();
   private show = new Map<EventId, boolean>();
@@ -187,7 +189,8 @@ export class TownEvents {
       const w = this.cal.get(id) as When, i = INFO[id], open = this.forced.has(id) || w.open;
       if (open && !this.was.get(id)) {
         this.stats.opened++;
-        if (Math.hypot(p.x - i.x, p.z - i.z) < 3000 || this.forced.has(id)) { this.game.hud.toast(`${i.title} is on at ${i.where}. ${i.blurb}`, 8); this.stats.toasts++; }
+        const lastAt = this.announced.get(id) ?? -Infinity;
+        if (Date.now() - lastAt > 300000 && (Math.hypot(p.x - i.x, p.z - i.z) < 3000 || this.forced.has(id))) { this.announced.set(id, Date.now()); this.game.hud.toast(`${i.title} is on at ${i.where}. ${i.blurb}`, 8); this.stats.toasts++; }
         if (id === 'fair') this.fairShowAt = this.clk + 3;
       }
       this.was.set(id, open);

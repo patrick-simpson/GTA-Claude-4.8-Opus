@@ -18,8 +18,8 @@ import { RAILWAY } from '../world/railway';
 import { COAST, DAM_Z, FOOTBRIDGE, FOOTBRIDGE_Z, HILL, LAKE, MZS, RAIL, RIVER_HW, STREAM_HW, STREAM_Z0, TRIB_HW, coastSD, riverX, streamX, tribZ } from '../world/mainland';
 import { progress } from '../world/progress';
 import { STREETS_NEW } from '../world/streets';
-import { ARROW, distText, type Guidance } from '../game/nav';
 import { trains } from '../world/train';
+import { ARROW, distText, type Guidance } from '../game/nav';
 
 import { ACC, subs, type Cue } from '../core/access';
 import { roads } from '../world/roadCond';
@@ -1151,7 +1151,13 @@ export class Hud implements HudApi {
 
   // ── What other systems call ────────────────────────────────────────────────
 
+  private toastSeen = new Map<string, number>();
   toast(text: string, seconds = 4): void {
+    // The same words within 20 s (an event window that closed and re-opened, a repeated key press) show once.
+    const now = performance.now(), last = this.toastSeen.get(text);
+    if (last !== undefined && now - last < 20000) return;
+    this.toastSeen.set(text, now);
+    if (this.toastSeen.size > 60) for (const [k, t] of this.toastSeen) if (now - t > 20000) this.toastSeen.delete(k);
     let alive = 0;
     for (const t of this.toasts) if (t.dying < 0) alive++;
     if (alive < 3 && this.pending.length === 0) { this.showToast(text, seconds); return; }

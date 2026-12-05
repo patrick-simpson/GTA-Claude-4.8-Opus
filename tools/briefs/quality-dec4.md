@@ -41,3 +41,9 @@ Total becomes 10 units.
    cards, wet-road decals), every quality level, phone cost measured.
 10. Baked light for the city (Blender: lightmaps or vertex AO for buildings and streets, as Pardon's/casino) +
     pre-made reflections for cars and glass + far-building impostors to cut draw calls. Possibly split in two.
+
+## Seen by the lead in pictures (add to the audit)
+- The same notice shown twice at once ("Derby Night is on at Flounder Field" as NO. 4073 and 4074).
+- The board/panels show a made-up name with "(Pending)" after it ("Overdue Wrench (Pending)"): what is pending, and should players see it?
+- Casino leftovers: hard to spot by day from afar; the win badge covers the cards ~2 s; poker table is decor only; slot cabinets boxy.
+- From unit 2: drivers are never thrown however hard the crash; a ragdoll can pass through other cars; getting out with F slides on other screens; test weather "clear" still snows.

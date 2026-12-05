@@ -187,7 +187,7 @@ function markHex(kind: MarkKind): number { return ACC.pal === 'default' ? MARK_C
 export class Markers {
   private readonly beams: THREE.Mesh[] = [];
   private readonly rings: THREE.Mesh[] = [];
-  private readonly mats = new Map<MarkKind, [THREE.MeshBasicMaterial, THREE.MeshBasicMaterial]>();
+  private readonly mats = new Map<string, { kind: MarkKind; m: [THREE.MeshBasicMaterial, THREE.MeshBasicMaterial] }>();
   private readonly beamGeo: THREE.CylinderGeometry;
   private readonly ringGeo: THREE.RingGeometry;
   private readonly fade: THREE.CanvasTexture;
@@ -198,7 +198,7 @@ export class Markers {
     const c = document.createElement('canvas');
     c.width = 4; c.height = 128;
     const x = c.getContext('2d') as CanvasRenderingContext2D, g = x.createLinearGradient(0, 0, 0, 128);
-    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.3)'); g.addColorStop(1, 'rgba(255,255,255,0.8)');
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.55, 'rgba(255,255,255,0.18)'); g.addColorStop(1, 'rgba(255,255,255,0.6)');
     x.fillStyle = g; x.fillRect(0, 0, 4, 128);
     this.fade = new THREE.CanvasTexture(c);
     this.beamGeo = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true);
@@ -207,13 +207,16 @@ export class Markers {
     this.ringGeo.rotateX(-Math.PI / 2);
   }
 
-  private mat(kind: MarkKind): [THREE.MeshBasicMaterial, THREE.MeshBasicMaterial] {
-    let m = this.mats.get(kind);
+  /** One pair per beam (not per kind): each beam fades with its own distance, and a shared material would take the last one's. */
+  private mat(kind: MarkKind, i: number): [THREE.MeshBasicMaterial, THREE.MeshBasicMaterial] {
+    const key = kind + ':' + i;
+    let m = this.mats.get(key)?.m;
     if (!m) {
       // Not additive: against a noon sky an additive column is white on white. Plain see-through colour reads at any hour.
-      const base = { color: markHex(kind), transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false };
+      // fog stays on: in rain or fog the beacon thins out with the town instead of glowing through it.
+      const base = { color: markHex(kind), transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, toneMapped: false };
       m = [new THREE.MeshBasicMaterial({ ...base, map: this.fade }), new THREE.MeshBasicMaterial({ ...base, opacity: 0.85 })];
-      this.mats.set(kind, m);
+      this.mats.set(key, { kind, m });
     }
     return m;
   }
@@ -224,7 +227,7 @@ export class Markers {
     // Settings > Accessibility > Marker colours: the rings and columns follow the palette (the default is MARK_COLOR as it was).
     if (this.palVer !== ACC.ver) {
       this.palVer = ACC.ver;
-      for (const [kind, m] of this.mats) { const hex = markHex(kind); m[0].color.setHex(hex); m[1].color.setHex(hex); }
+      for (const { kind, m } of this.mats.values()) { const hex = markHex(kind); m[0].color.setHex(hex); m[1].color.setHex(hex); }
     }
   }
 
@@ -238,13 +241,19 @@ export class Markers {
       this.game.scene.add(b, g);
       this.beams.push(b); this.rings.push(g);
     }
-    const b = this.beams[i], g = this.rings[i], [mb, mr] = this.mat(kind);
+    const b = this.beams[i], g = this.rings[i], [mb, mr] = this.mat(kind, i);
     const y = Math.max(groundAt(x, z), -0.7) + 0.14;
     b.material = mb; g.material = mr;
     b.visible = g.visible = true;
     const reduced = document.body.classList.contains('reduced-motion');
     const pulse = reduced ? 1 : 1 + 0.07 * Math.sin(this.t * 3.2 + i);
-    b.position.set(x, y + lift, z); b.scale.set(r * 0.5, tall, r * 0.5);
+    // A slim, soft column (the ring on the ground carries the size); thinner and fainter near the eye and at night.
+    const cr = Math.min(0.6, Math.max(0.3, r * 0.1));
+    const d = Math.hypot(this.game.camera.position.x - x, this.game.camera.position.z - z);
+    const night = this.game.sky?.night ?? 0;
+    mb.opacity = Math.min(1, 0.25 + d / 14) * (1 - 0.45 * night);
+    mr.opacity = 0.85 * (1 - 0.35 * night);
+    b.position.set(x, y + lift, z); b.scale.set(cr, tall, cr);
     g.position.set(x, y, z); g.scale.set(r * pulse, 1, r * pulse);
   }
 

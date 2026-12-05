@@ -281,8 +281,8 @@ export class CameraRig implements CameraApi {
     // usually aims at: look at her, and from higher, so she is not cut off by the bottom edge.
     const down = per.pose === 'down';
     this.low = this.to(this.low, down ? 1 : 0, down ? 3 : 5, dt);
-    if (down && !this.snapping && lx === 0 && ly === 0 && this.blocked(per.x, per.y + 0.45, per.z)) {
-      // A tree or a lamp post between the lens and the body: walk around it.
+    if (!this.snapping && lx === 0 && ly === 0 && (down || p.speed < 0.5) && this.blocked(per.x, per.y + (down ? 0.45 : 0.9), per.z)) {
+      // A tree or a lamp post between the lens and the body (standing still, it fills the screen): walk around it.
       this.yaw = wrapAngle(this.yaw + 1.1 * dt);
     }
     const stand = lerp(SHOULDER * per.look.height, 0.45, this.low);
