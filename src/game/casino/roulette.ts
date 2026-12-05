@@ -210,7 +210,9 @@ class Roulette implements CasinoGame {
     this.anim.run(T, (p) => {
       const wa = wheelAt(p), end = wheelAt(1) + pocketAngle(pocket);
       const ba = end - rev * turns * Math.PI * 2 * (1 - easeOut(p));
-      const r = p < 0.62 ? 1 : 1 - easeOut((p - 0.62) / 0.38) * 0.25;
+      // The ball rides the rim, drops, hops a few times off the frets (smaller each time) and settles in the pocket.
+      const q = p < 0.62 ? 0 : (p - 0.62) / 0.38;
+      const r = p < 0.62 ? 1 : 1 - easeOut(q) * 0.25 + Math.abs(Math.sin(q * Math.PI * 4.5)) * 0.07 * (1 - q) * (1 - q);
       this.drawWheel(wa, ba, r, p >= 1 ? pocket : -1);
     }, () => this.finish());
   }
@@ -280,32 +282,80 @@ class Roulette implements CasinoGame {
     this.w0 = angle;
     const cv = this.canvas, g = cv.getContext('2d');
     if (!g) return;
-    const S = cv.width, cx = S / 2, R = S / 2 - 6;
+    const S = cv.width, cx = S / 2, R = S / 2 - 6, TAU = Math.PI * 2;
     g.clearRect(0, 0, S, S);
-    // rim and bowl
-    const rim = g.createRadialGradient(cx, cx, R * 0.2, cx, cx, R);
-    rim.addColorStop(0, '#3a2410'); rim.addColorStop(0.75, '#5a3718'); rim.addColorStop(1, '#2a1a0a');
-    g.fillStyle = rim; g.beginPath(); g.arc(cx, cx, R, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#d4a93a'; g.lineWidth = 4; g.beginPath(); g.arc(cx, cx, R - 2, 0, Math.PI * 2); g.stroke();
+    // Wooden bowl rim with a brass lip and a soft shadow under it.
+    g.save(); g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = S * 0.03; g.shadowOffsetY = S * 0.01;
+    const wood = g.createRadialGradient(cx - R * 0.3, cx - R * 0.4, R * 0.2, cx, cx, R);
+    wood.addColorStop(0, '#8a5328'); wood.addColorStop(0.7, '#5a3016'); wood.addColorStop(1, '#2b1508');
+    g.fillStyle = wood; g.beginPath(); g.arc(cx, cx, R, 0, TAU); g.fill(); g.restore();
+    for (let k = 0; k < 40; k++) { // grain rings
+      g.strokeStyle = `rgba(30,12,2,${0.08 + (k % 3) * 0.04})`; g.lineWidth = 1;
+      g.beginPath(); g.arc(cx, cx, R * (0.9 + (k / 40) * 0.1), 0, TAU); g.stroke();
+    }
+    const lip = g.createLinearGradient(0, 0, S, S); lip.addColorStop(0, '#fff1b8'); lip.addColorStop(0.45, '#c9a23a'); lip.addColorStop(1, '#6e5310');
+    g.strokeStyle = lip; g.lineWidth = S * 0.012; g.beginPath(); g.arc(cx, cx, R - S * 0.006, 0, TAU); g.stroke();
+    // The ball track: a dark sloped ring, lit from the top left.
+    const track = g.createRadialGradient(cx, cx, R * 0.86, cx, cx, R * 0.97);
+    track.addColorStop(0, '#1b120b'); track.addColorStop(0.6, '#3d2a1a'); track.addColorStop(1, '#120a05');
+    g.fillStyle = track; g.beginPath(); g.arc(cx, cx, R * 0.97, 0, TAU); g.arc(cx, cx, R * 0.86, 0, TAU, true); g.fill();
+    // Eight brass deflectors on the track.
+    for (let k = 0; k < 8; k++) {
+      const a = k * TAU / 8 + Math.PI / 8, rr = R * 0.915;
+      g.save(); g.translate(cx + Math.cos(a) * rr, cx + Math.sin(a) * rr); g.rotate(a + (k % 2 ? 0 : Math.PI / 2));
+      g.fillStyle = '#d8b24c'; g.fillRect(-S * 0.012, -S * 0.005, S * 0.024, S * 0.01); g.restore();
+    }
+    // Pockets, with a little depth.
     const rOut = R * 0.86, rIn = R * 0.6;
     for (let i = 0; i < WHEEL_ORDER.length; i++) {
       const n = WHEEL_ORDER[i], a0 = angle + i * WHEEL_SEG - Math.PI / 2, a1 = a0 + WHEEL_SEG;
-      g.fillStyle = { red: '#b3141b', black: '#141414', green: '#0b7a3b' }[pocketColor(n)];
+      g.fillStyle = { red: '#b3141b', black: '#161616', green: '#0b7a3b' }[pocketColor(n)];
       g.beginPath(); g.arc(cx, cx, rOut, a0, a1); g.arc(cx, cx, rIn, a1, a0, true); g.closePath(); g.fill();
-      g.strokeStyle = '#d9d2b8'; g.lineWidth = 1.5; g.stroke();
-      g.save(); g.translate(cx, cx); g.rotate((a0 + a1) / 2 + Math.PI / 2); g.fillStyle = '#fff'; g.font = `bold ${Math.round(S * 0.045)}px Arial`; g.textAlign = 'center'; g.fillText(pocketName(n), 0, -rOut + S * 0.05); g.restore();
+      g.save(); g.translate(cx, cx); g.rotate((a0 + a1) / 2 + Math.PI / 2); g.fillStyle = '#fff'; g.font = `800 ${Math.round(S * 0.043)}px 'Big Shoulders Display', Arial, sans-serif`; g.textAlign = 'center'; g.fillText(pocketName(n), 0, -rOut + S * 0.052); g.restore();
     }
-    g.fillStyle = '#c9a23a'; g.beginPath(); g.arc(cx, cx, rIn * 0.55, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#7a5a12'; g.beginPath(); g.arc(cx, cx, rIn * 0.18, 0, Math.PI * 2); g.fill();
+    // Inner pocket band (where the ball sits) is darker, then the silver frets.
+    const band = g.createRadialGradient(cx, cx, rIn, cx, cx, rOut);
+    band.addColorStop(0, 'rgba(0,0,0,0.55)'); band.addColorStop(0.42, 'rgba(0,0,0,0.25)'); band.addColorStop(0.43, 'rgba(0,0,0,0)'); band.addColorStop(1, 'rgba(255,255,255,0.08)');
+    g.fillStyle = band; g.beginPath(); g.arc(cx, cx, rOut, 0, TAU); g.arc(cx, cx, rIn, 0, TAU, true); g.fill();
+    g.strokeStyle = '#e8e2cf'; g.lineWidth = 1.4;
+    for (let i = 0; i < WHEEL_ORDER.length; i++) {
+      const a = angle + i * WHEEL_SEG - Math.PI / 2;
+      g.beginPath(); g.moveTo(cx + Math.cos(a) * rIn, cx + Math.sin(a) * rIn); g.lineTo(cx + Math.cos(a) * rOut, cx + Math.sin(a) * rOut); g.stroke();
+    }
+    g.lineWidth = 2; g.beginPath(); g.arc(cx, cx, rOut, 0, TAU); g.stroke(); g.beginPath(); g.arc(cx, cx, rIn, 0, TAU); g.stroke();
+    // The cone and the brass turret with its four-arm handle (it turns with the wheel).
+    const cone = g.createRadialGradient(cx - rIn * 0.3, cx - rIn * 0.35, rIn * 0.05, cx, cx, rIn);
+    cone.addColorStop(0, '#a5682f'); cone.addColorStop(1, '#40220c');
+    g.fillStyle = cone; g.beginPath(); g.arc(cx, cx, rIn, 0, TAU); g.fill();
+    const brass = g.createRadialGradient(cx - rIn * 0.12, cx - rIn * 0.15, 2, cx, cx, rIn * 0.36);
+    brass.addColorStop(0, '#fff4c2'); brass.addColorStop(0.5, '#d4a93a'); brass.addColorStop(1, '#7a5a12');
+    g.fillStyle = brass;
+    for (let k = 0; k < 4; k++) {
+      const a = angle + k * Math.PI / 2;
+      g.save(); g.translate(cx, cx); g.rotate(a);
+      g.fillRect(-S * 0.009, 0, S * 0.018, rIn * 0.72);
+      g.beginPath(); g.arc(0, rIn * 0.75, S * 0.02, 0, TAU); g.fill(); g.restore();
+    }
+    g.beginPath(); g.arc(cx, cx, rIn * 0.24, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.65)'; g.beginPath(); g.arc(cx - rIn * 0.07, cx - rIn * 0.08, rIn * 0.06, 0, TAU); g.fill();
     if (landed >= 0) {
       const i = WHEEL_ORDER.indexOf(landed), a0 = angle + i * WHEEL_SEG - Math.PI / 2;
-      g.strokeStyle = '#ffd54a'; g.lineWidth = 5; g.beginPath(); g.arc(cx, cx, rOut + 1, a0, a0 + WHEEL_SEG); g.stroke();
+      g.save(); g.shadowColor = '#ffd54a'; g.shadowBlur = S * 0.03;
+      g.strokeStyle = '#ffd54a'; g.lineWidth = 5; g.beginPath(); g.arc(cx, cx, rOut + 2, a0, a0 + WHEEL_SEG); g.stroke(); g.restore();
     }
     if (landed >= 0 || ball !== 0) {
       const fa = landed >= 0 ? angle + pocketAngle(landed) : ball, rr = R * 0.93 * ballR;
-      g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 6;
-      g.beginPath(); g.arc(cx + Math.cos(fa) * rr, cx + Math.sin(fa) * rr, S * 0.022, 0, Math.PI * 2); g.fill(); g.shadowBlur = 0;
-    }  }
+      const bx = cx + Math.cos(fa) * rr, by = cx + Math.sin(fa) * rr, br = S * 0.021;
+      g.save(); g.shadowColor = 'rgba(0,0,0,0.8)'; g.shadowBlur = 6; g.shadowOffsetY = 2;
+      const ivory = g.createRadialGradient(bx - br * 0.35, by - br * 0.4, br * 0.1, bx, by, br);
+      ivory.addColorStop(0, '#ffffff'); ivory.addColorStop(0.6, '#ece8dc'); ivory.addColorStop(1, '#9a958a');
+      g.fillStyle = ivory; g.beginPath(); g.arc(bx, by, br, 0, TAU); g.fill(); g.restore();
+    }
+    // Glass sheen over everything.
+    const sheen = g.createLinearGradient(0, 0, S * 0.7, S * 0.7);
+    sheen.addColorStop(0, 'rgba(255,255,255,0.10)'); sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
+    g.fillStyle = sheen; g.beginPath(); g.arc(cx, cx, R, 0, TAU); g.fill();
+  }
 }
 
 export const rouletteGame = new Roulette();

@@ -22,6 +22,7 @@ import { myName, nameText } from '../net/names';
 import { CS } from '../world/casinoSite';
 import { CASINO_LAYOUT, type CasinoKind, type CasinoSeatDef } from '../world/casinoInterior';
 import { registerCasinoGames } from './casino';
+import { celebrate } from './casino/common';
 
 export type { CasinoKind } from '../world/casinoInterior';
 
@@ -76,6 +77,8 @@ const VERB: Record<CasinoKind, string> = {
 };
 const STANDING: CasinoKind[] = ['craps', 'wheel', 'board'];
 const CLOSE_UP: CasinoKind[] = ['slots', 'videopoker', 'telnet', 'keno'];
+/** Table games whose panel docks to the side on a wide screen so the table shows. */
+const TABLE_SIDE: CasinoKind[] = ['blackjack', 'roulette', 'craps', 'baccarat', 'wheel'];
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
 
 function seatOf(d: CasinoSeatDef): CasinoSeat {
@@ -209,7 +212,19 @@ export class CasinoFloor {
     this.seat = s; this.stats.sat++;
     p.atTable = true;
     const c = s.cam;
-    g.view = { pos: new THREE.Vector3(c[0], c[1], c[2]), target: new THREE.Vector3(c[3], c[4], c[5]) };
+    const pos = new THREE.Vector3(c[0], c[1], c[2]), target = new THREE.Vector3(c[3], c[4], c[5]);
+    // At a table on a wide screen the panel docks to the right and the camera turns a little right, so the table, the
+    // dealer and the room stay in view on the left. (On phones the panel covers the screen, as before.)
+    const side = TABLE_SIDE.includes(s.kind) && innerWidth >= 980 && innerWidth / Math.max(1, innerHeight) >= 1.3;
+    this.back.classList.toggle('side', side);
+    if (side) {
+      const dir = target.clone().sub(pos), up = new THREE.Vector3(0, 1, 0);
+      const right = new THREE.Vector3().crossVectors(dir, up).normalize();
+      const dh = Math.hypot(dir.x, dir.z);
+      target.addScaledVector(right, dh * 0.62);
+      pos.addScaledVector(right, -0.25).y += 0.25;
+    }
+    g.view = { pos, target };
     g.input.unlock(); g.input.setEnabled(false);
     this.back.classList.add('on');
     this.drawHead();
@@ -227,6 +242,7 @@ export class CasinoFloor {
     try { this.current?.close(); } catch (e) { console.warn('casino game failed to close', e); }
     this.current = null; this.seat = null;
     this.body.innerHTML = '';
+    this.body.parentElement?.querySelectorAll('.cg-cele').forEach((e) => e.remove());
     this.back.classList.remove('on');
     const g = this.game, per = g.player.person;
     g.player.atTable = false;
@@ -265,6 +281,9 @@ export class CasinoFloor {
         this.plays.unshift(play); if (this.plays.length > 50) this.plays.length = 50;
         this.stats.plays++;
         for (const f of this.listeners) { try { f(play); } catch (e) { console.warn(e); } }
+        // The shared win moment: a gold flash and the amount counting up (not when she is already standing up).
+        const card = this.body.parentElement;
+        if (play.net > 0 && card && this.seat && this.back.classList.contains('on')) celebrate(card, play.net, play.net >= 200 || /big win|natural|royal/i.test(note));
       },
       leave: () => this.leave(),
       rng: () => { if (typeof crypto !== 'undefined' && crypto.getRandomValues) { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; } return Math.random(); },

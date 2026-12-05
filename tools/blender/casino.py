@@ -452,6 +452,34 @@ def hotel(m, lod):
     wW = [w for w in rooms_x(x0, -1) if w[2] > HALL['eave'] or w[1] < HALL['z0']]
     stone_wall_x(x0, -1, wW)
     for w in wW: window_x(m, *w, x0, -1, lod)
+    # Balconies on the upper floors: a timber deck on brackets, a railing of posts and rails (the near level has the posts).
+    if lod < 2:
+        def balcony_x(zc, fy, x, nx):
+            xa, xb = sorted((x, x + nx * 1.15))
+            m.box(xa, xb, fy - 0.05, fy + 0.1, zc - 1.0, zc + 1.0, PINE_D, A_WOOD)
+            xr = x + nx * 1.1
+            m.box(min(xr, xr - nx * 0.06), max(xr, xr - nx * 0.06), fy + 0.95, fy + 1.02, zc - 1.0, zc + 1.0, PINE, A_WOOD)
+            for zz in (zc - 0.97, zc + 0.97): m.box(xa, xb, fy + 0.95, fy + 1.02, zz - 0.03, zz + 0.03, PINE, A_WOOD)
+            m.face([(xr - nx * 0.03, fy + 0.1, zc - 0.97), (xr - nx * 0.03, fy + 0.1, zc + 0.97), (xr - nx * 0.03, fy + 0.95, zc + 0.97), (xr - nx * 0.03, fy + 0.95, zc - 0.97)], PINE_D, A_WOOD, (nx, 0, 0))
+            if lod == 0:
+                for zz in (zc - 0.7, zc + 0.7): m.beam((x, fy - 0.6, zz), (x + nx * 0.9, fy - 0.05, zz), 0.1, 0.1, PINE_D, A_WOOD, up=(0, 1, 0), ends=False)
+        def balcony_z(xc, fy, z, nz):
+            za_, zb_ = sorted((z, z + nz * 1.15))
+            m.box(xc - 1.0, xc + 1.0, fy - 0.05, fy + 0.1, za_, zb_, PINE_D, A_WOOD)
+            zr = z + nz * 1.1
+            m.box(xc - 1.0, xc + 1.0, fy + 0.95, fy + 1.02, min(zr, zr - nz * 0.06), max(zr, zr - nz * 0.06), PINE, A_WOOD)
+            for xx in (xc - 0.97, xc + 0.97): m.box(xx - 0.03, xx + 0.03, fy + 0.95, fy + 1.02, za_, zb_, PINE, A_WOOD)
+            m.face([(xc - 0.97, fy + 0.1, zr - nz * 0.03), (xc + 0.97, fy + 0.1, zr - nz * 0.03), (xc + 0.97, fy + 0.95, zr - nz * 0.03), (xc - 0.97, fy + 0.95, zr - nz * 0.03)], PINE_D, A_WOOD, (0, 0, nz))
+            if lod == 0:
+                for xx in (xc - 0.7, xc + 0.7): m.beam((xx, fy - 0.6, z), (xx, fy - 0.05, z + nz * 0.9), 0.1, 0.1, PINE_D, A_WOOD, up=(0, 1, 0), ends=False)
+        for fy in floors[1:]:
+            zc = z0 + 2.0
+            while zc < z1 - 1.0:
+                balcony_x(zc, fy, x1, 1); zc += 3.6
+            for k in range(5):
+                cx = x0 + 2.2 + k * 4.4
+                balcony_z(cx, fy, z1, 1)
+                if k not in (2,): balcony_z(cx, fy, z0, -1)
     # Trim bands at the floor lines.
     if lod < 2:
         for fy in floors[1:]:
@@ -572,7 +600,7 @@ def lamps(m, lod):
 
 def build(lod):
     m = Mesh()
-    hall(m, lod); hotel(m, lod); porte(m, lod); pylon(m, lod)
+    hall(m, lod); hotel(m, lod); porte(m, lod); pylon(m, lod); sign_frame(m, lod)
     if lod < 2: lamps(m, lod)
     return m
 
@@ -588,8 +616,8 @@ def lit(lod):
         text_into(m, 'CHANGE', 1.1, 4.9, lambda x, y, z, pl=pl: pl(x, 6.9 + y, z), GOLD, shade(GOLD, 0.7), 1.0, 0.05 if lod == 0 else 0.0, 2 if lod == 0 else 1)
         # The red band and its words.
         m.face([pl(-2.9, 4.65, 0.01), pl(2.9, 4.65, 0.01), pl(2.9, 5.85, 0.01), pl(-2.9, 5.85, 0.01)], RED, 1.0, (0, 0, nz))
-        if lod >= 2: continue
         text_into(m, 'CASINO  \u2022  HOTEL', 0.62, 5.2, lambda x, y, z, pl=pl: pl(x, 5.25 + y, 0.02 + z), WHITE, WHITE, 1.0, 0.0, 1)
+        if lod >= 2: continue
         if lod == 0:
             text_into(m, 'SLOTS  TABLES  KENO', 0.42, 5.4, lambda x, y, z, nz=nz: (cx + nz * x, 3.45 + y, cz + nz * (0.255 + z * 0.3)), 0xffa526, 0xffa526, 1.0, 0.0, 1)
             text_into(m, 'LOOSEST SLOTS ON THE ISLAND', 0.3, 5.6, lambda x, y, z, nz=nz: (cx + nz * x, 2.85 + y, cz + nz * (0.255 + z * 0.3)), 0xffa526, 0xffa526, 1.0, 0.0, 1)
@@ -604,6 +632,7 @@ def lit(lod):
         for i, (bx, by) in enumerate(bulbs if lod == 0 else bulbs[::2]):
             a = 0.25 * (1 + i % 3)
             m.box(cx - nz * bx - r, cx - nz * bx + r, by - r, by + r, zf + nz * 0.0 - r * 0.5 + nz * r * 0.5, zf + nz * r * 1.5, WARM, a, skip='k' if nz > 0 else 'f')
+    roofline(m, lod)
     # Porte-cochere sign: name, ribbon word, its bulbs, the coin's cent sign; lanterns; soffit lights.
     sz = PORTE['z0'] - 0.9 + 0.2 - 0.12
     pp = lambda x, y, z: (-x, y, sz - 0.01 - z * 0.5)
@@ -636,6 +665,61 @@ def lit(lod):
     return m
 
 
+def bulb_line(m, p0, p1, step, r, z_out, phase0=0, nz=-1, lod=0):
+    """Marquee bulbs from p0 to p1 (x, y, z), every `step`, chase phases in turn; z_out pushes them toward the viewer."""
+    L = sqrt(sum((b - a) ** 2 for a, b in zip(p0, p1)))
+    n = max(1, int(L / step))
+    for k in range(n + 1):
+        t = k / n
+        x, y, z = (p0[i] + (p1[i] - p0[i]) * t for i in range(3))
+        z += z_out
+        keep = ('f' if nz > 0 else 'k') + ('lr' if lod == 0 else '')
+        m.box(x - r, x + r, y - r, y + r, z - r, z + r, WARM, 0.25 * (1 + (k + phase0) % 3), skip=''.join(c for c in 'fklrtb' if c not in keep))
+
+
+def roofline(m, lod):
+    """Presence after dark and from afar: bulbs along the hall's front eave, up the rakes of the hotel's north gable and
+    the porte-cochere's gable, and a rooftop sign with lit letters on the hall's west roof (both faces)."""
+    r, st = (0.07, 0.42) if lod == 0 else (0.13, 0.84)
+    H = HALL
+    ey = H['eave'] - 1.0 * 0.42 - 0.12
+    for (a, b) in ((-29.0, -19.6), (-12.4, -8.8), (8.8, 12.4), (19.6, 29.0)):
+        bulb_line(m, (a, ey, H['z0'] - 1.0), (b, ey, H['z0'] - 1.0), st, r, -0.1, lod=lod)
+    # The hotel's north gable (ov 1.0 round its gable roof).
+    O = HOTEL; hw = (O['x1'] - O['x0']) / 2; xm = (O['x0'] + O['x1']) / 2; rg = O['eave'] + 5.6
+    k = (rg - O['eave']) / hw
+    ze = O['z0'] - 1.0 - 0.08
+    for ex in (O['x0'] - 1.0, O['x1'] + 1.0):
+        bulb_line(m, (ex, O['eave'] - k - 0.11, ze), (xm, rg - 0.06, ze), st, r, -0.02, lod=lod)
+    bulb_line(m, (O['x0'] - 1.0, O['eave'] - k - 0.11, ze), (O['x1'] + 1.0, O['eave'] - k - 0.11, ze), st * 1.2, r, -0.02, lod=lod)
+    # The porte-cochere's gable (its roof: half-span 8.3 at ey = eave - 0.6, ridge, front at z0 - 0.9).
+    P = PORTE; pey = P['eave'] - 0.6; pz = P['z0'] - 0.9 - 0.1
+    for sx in (-1, 1):
+        bulb_line(m, (sx * 8.3, pey - 0.1, pz), (0, P['ridge'] - 0.12, pz), st, r, -0.02, phase0=1, lod=lod)
+    # The rooftop sign: a steel frame on the hall's flat top, gold letters both ways, a bulb strip under them.
+    cx, cz, y0 = -10.5, 10.2, 10.6
+    W, y1, y2 = 8.4, 12.0, 14.9
+    for nz in (-1, 1):
+        zf = cz + nz * 0.16
+        place = lambda x, y, z, nz=nz, zf=zf: (cx + nz * x, y, zf + nz * (0.01 + z * 0.4))
+        text_into(m, 'LOOSE CHANGE', 2.2, 2 * W - 0.6, lambda x, y, z: place(x, (y1 + y2) / 2 + 0.1 + y, z), GOLD, shade(GOLD, 0.7), 1.0, 0.0, 1)
+        bulb_line(m, (cx - W, y1 - 0.25, zf), (cx + W, y1 - 0.25, zf), st, r, nz * 0.06, nz=nz, lod=lod)
+        bulb_line(m, (cx - W, y2 + 0.25, zf), (cx + W, y2 + 0.25, zf), st, r, nz * 0.06, phase0=1, nz=nz, lod=lod)
+
+
+def sign_frame(m, lod):
+    """The rooftop sign's frame and backer (dark, so the letters read by day)."""
+    cx, cz, y0 = -10.5, 10.2, 10.6
+    W, y1, y2 = 8.4, 12.0, 14.9
+    m.box(cx - W - 0.2, cx + W + 0.2, y1 - 0.5, y2 + 0.5, cz - 0.15, cz + 0.15, 0x1a1c1e)
+    for k in range(5):
+        x = cx - W + k * (2 * W) / 4
+        m.box(x - 0.12, x + 0.12, y0 - 0.1, y1 - 0.5, cz - 0.12, cz + 0.12, STEEL)
+        if lod < 2:
+            m.beam((x, y0, cz - 1.6), (x, y1 - 0.5, cz - 0.12), 0.1, 0.1, STEEL, 0.0, up=(0, 0, 1))
+            m.beam((x, y0, cz + 1.6), (x, y1 - 0.5, cz + 0.12), 0.1, 0.1, STEEL, 0.0, up=(0, 0, 1))
+
+
 def lot():
     """Asphalt over the block, white stall lines, walks with curbs, grass strips and beds."""
     m = Mesh()
@@ -657,6 +741,8 @@ def lot():
     def walk(x0, x1, z0, z1, top=CURB + 0.025, col=CONC, a=0.0):
         m.box(x0, x1, y, top, z0, z1, col, a, skip='b')
     walk(-29.0, 28.0, -4.0, 0.0)
+    for (a, b) in ((-27.8, -25.5), (-20.0, -18.9), (-13.1, -12.5), (-7.5, -6.9), (6.9, 7.5), (12.5, 13.1), (18.9, 20.0), (25.5, 27.8)):
+        walk(a, b, -1.35, -0.25, CURB + 0.06, 0x4a3426, A_GRASS)
     walk(28.0, 51.0, -16.5, -12.0)
     for sx in (-1, 1): walk(min(sx * 5.25, sx * 7.8), max(sx * 5.25, sx * 7.8), -16.5, -4.0)
     # Grass: the street edge (gap for the drive), the west strip, east strip, behind the hotel; beds before the hall.

@@ -136,28 +136,62 @@ class BigWheel implements CasinoGame {
   private drawWheel(): void {
     const cv = this.canvas, g = cv.getContext('2d');
     if (!g) return;
-    const S = cv.width, cx = S / 2, R = S / 2 - 10, rIn = R * 0.2;
+    const S = cv.width, cx = S / 2, R = S / 2 - 34, rIn = R * 0.2, TAU = Math.PI * 2;
     g.clearRect(0, 0, S, S);
-    g.fillStyle = '#3a2410'; g.beginPath(); g.arc(cx, cx, R + 6, 0, Math.PI * 2); g.fill();
+    // Lacquered rim with marquee bulbs (they chase while the wheel turns).
+    const rim = g.createRadialGradient(cx, cx, R, cx, cx, R + 30);
+    rim.addColorStop(0, '#6e1414'); rim.addColorStop(0.5, '#a3201f'); rim.addColorStop(1, '#4a0b0b');
+    g.fillStyle = rim; g.beginPath(); g.arc(cx, cx, R + 28, 0, TAU); g.fill();
+    const gold = g.createLinearGradient(0, 0, S, S); gold.addColorStop(0, '#fff1b8'); gold.addColorStop(0.5, '#d4a93a'); gold.addColorStop(1, '#7a5a12');
+    g.strokeStyle = gold; g.lineWidth = 5; g.beginPath(); g.arc(cx, cx, R + 27, 0, TAU); g.stroke();
+    g.lineWidth = 6; g.beginPath(); g.arc(cx, cx, R + 3, 0, TAU); g.stroke();
+    const N = 36, phase = Math.floor(performance.now() / 140) % 2;
+    for (let k = 0; k < N; k++) {
+      const a = k * TAU / N, x = cx + Math.cos(a) * (R + 15), y = cx + Math.sin(a) * (R + 15);
+      const on = (k % 2) === phase || !this.spinning;
+      g.fillStyle = on ? '#fff6c8' : '#7a5a2a';
+      if (on) { g.save(); g.shadowColor = '#ffd77a'; g.shadowBlur = 10; }
+      g.beginPath(); g.arc(x, y, 5.5, 0, TAU); g.fill();
+      if (on) g.restore();
+    }
     for (let i = 0; i < SEGMENTS; i++) {
       const k = WHEEL[i], a0 = this.rot + i * SEG - Math.PI / 2, a1 = a0 + SEG;
       g.fillStyle = COLORS[k][0];
       g.beginPath(); g.moveTo(cx, cx); g.arc(cx, cx, R, a0, a1); g.closePath(); g.fill();
-      g.strokeStyle = '#e8e2c8'; g.lineWidth = 2; g.stroke();
+      g.strokeStyle = 'rgba(255,250,230,0.85)'; g.lineWidth = 1.5; g.stroke();
       g.save(); g.translate(cx, cx); g.rotate((a0 + a1) / 2); g.fillStyle = COLORS[k][1]; g.textAlign = 'right'; g.textBaseline = 'middle';
-      g.font = `bold ${Math.round(S * (k === 'joker' || k === 'logo' ? 0.036 : 0.04))}px Arial`;
-      g.fillText(k === 'joker' ? 'JOKER' : k === 'logo' ? 'LOGO' : '$' + k, R - S * 0.025, 0);
+      g.font = `800 ${Math.round(S * (k === 'joker' || k === 'logo' ? 0.034 : 0.042))}px 'Big Shoulders Display', Arial, sans-serif`;
+      g.fillText(k === 'joker' ? 'JOKER' : k === 'logo' ? 'LOGO' : '$' + k, R - S * 0.03, 0);
       g.restore();
+      // A brass peg at each segment edge.
+      const px = cx + Math.cos(a0) * (R - 6), py = cx + Math.sin(a0) * (R - 6);
+      g.fillStyle = '#e9c662'; g.beginPath(); g.arc(px, py, 3.2, 0, TAU); g.fill();
     }
-    g.fillStyle = '#c9a23a'; g.beginPath(); g.arc(cx, cx, rIn, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#6b4a10'; g.beginPath(); g.arc(cx, cx, rIn * 0.45, 0, Math.PI * 2); g.fill();
+    // Shading: a soft light from the top left across the face.
+    const shade = g.createRadialGradient(cx - R * 0.35, cx - R * 0.4, R * 0.1, cx, cx, R);
+    shade.addColorStop(0, 'rgba(255,255,255,0.16)'); shade.addColorStop(0.7, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,0.28)');
+    g.fillStyle = shade; g.beginPath(); g.arc(cx, cx, R, 0, TAU); g.fill();
+    // The hub: a gold cent, the Lodge's coin.
+    const hub = g.createRadialGradient(cx - rIn * 0.3, cx - rIn * 0.35, 2, cx, cx, rIn);
+    hub.addColorStop(0, '#fff4c2'); hub.addColorStop(0.55, '#d4a93a'); hub.addColorStop(1, '#6b4a10');
+    g.fillStyle = hub; g.beginPath(); g.arc(cx, cx, rIn, 0, TAU); g.fill();
+    g.strokeStyle = '#7a5a12'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cx, rIn * 0.82, 0, TAU); g.stroke();
+    g.fillStyle = '#6b4a10'; g.font = `800 ${Math.round(rIn * 1.1)}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('¢', cx, cx + rIn * 0.05);
     if (this.landed >= 0) {
       const a0 = this.rot + this.landed * SEG - Math.PI / 2;
-      g.strokeStyle = '#ffd54a'; g.lineWidth = 7; g.beginPath(); g.arc(cx, cx, R - 4, a0, a0 + SEG); g.stroke();
+      g.save(); g.shadowColor = '#ffd54a'; g.shadowBlur = 16;
+      g.strokeStyle = '#ffe680'; g.lineWidth = 7; g.beginPath(); g.arc(cx, cx, R - 4, a0, a0 + SEG); g.stroke();
+      g.beginPath(); g.moveTo(cx, cx); g.arc(cx, cx, R - 4, a0, a0 + SEG); g.closePath(); g.fillStyle = 'rgba(255,230,128,0.22)'; g.fill(); g.restore();
     }
-    // pointer at the top
-    g.fillStyle = '#fff'; g.strokeStyle = '#111'; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(cx, 6 + S * 0.075); g.lineTo(cx - S * 0.04, 0); g.lineTo(cx + S * 0.04, 0); g.closePath(); g.fill(); g.stroke();
+    // The clapper at the top: a leather flap that flicks as the pegs go by.
+    const rel = ((-(this.rot) % SEG) + SEG) % SEG / SEG; // 0..1 between pegs
+    const flick = this.spinning ? Math.max(0, 1 - rel * 4) * 0.35 : 0;
+    g.save(); g.translate(cx, 8); g.rotate(-flick * Math.sign(1));
+    g.fillStyle = '#f5efe0'; g.strokeStyle = '#1a1a1a'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(0, S * 0.1); g.lineTo(-S * 0.035, 0); g.lineTo(S * 0.035, 0); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#c62828'; g.beginPath(); g.arc(0, S * 0.025, S * 0.012, 0, TAU); g.fill();
+    g.restore();
   }
 
   private draw(): void {

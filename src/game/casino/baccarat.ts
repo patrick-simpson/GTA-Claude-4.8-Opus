@@ -3,7 +3,7 @@
 import '../../ui/casinoGames.css';
 import type { CasinoCtx, CasinoGame } from '../casinoFloor';
 import { RANK_GLYPH, SUIT_GLYPH, Shoe, cardValue, handTotal, playCoup, settle, type BacBets, type BacCard, type Coup } from './baccaratRules';
-import { $, Timers, esc, whyNot } from './common';
+import { $, Timers, cardFace, esc, whyNot } from './common';
 
 const CHIPS = [1, 5, 25, 100, 500];
 type Spot = 'player' | 'banker' | 'tie';
@@ -158,7 +158,7 @@ class Baccarat implements CasinoGame {
 
   private cardHtml(c: BacCard, i: number): string {
     const red = c.s === 1 || c.s === 2;
-    return `<span class="vp-card bc-card${red ? ' red' : ''} new" style="--d:${(i * 0.04).toFixed(2)}s"><span class="r">${RANK_GLYPH[c.r]}</span><span class="s">${SUIT_GLYPH[c.s]}</span></span>`;
+    return `<span class="vp-card bc-card${red ? ' red' : ''} new" style="--d:${(i * 0.04).toFixed(2)}s">${cardFace(RANK_GLYPH[c.r], SUIT_GLYPH[c.s])}</span>`;
   }
 
   private tableau(): string {

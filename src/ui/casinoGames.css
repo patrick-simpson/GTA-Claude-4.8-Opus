@@ -219,3 +219,207 @@
   .rl-ctl .cg-btn { min-height: 2.2em; padding: 0.3em 0.7em; }
   .cg-btn.big { font-size: 1.05em; min-height: 2.2em; }
 }
+
+/* ==== Quality pass (Dec 4): one premium look across every table and machine ====
+   Felt is a gradient under a fine noise; every table sits in a polished wood rail with a brass pinstripe (the rail is the
+   border-box background, so it follows the rounded corners). Chips have edge inserts and an inlay ring; cards have two
+   corner indices and a Lodge back. */
+.cg {
+  --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .32 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --wood: linear-gradient(180deg, rgba(255, 236, 200, 0.22), rgba(255, 236, 200, 0) 38%, rgba(0, 0, 0, 0.32)),
+    repeating-linear-gradient(97deg, #5a2b10 0 6px, #6c3816 6px 9px, #4b220b 9px 15px, #643216 15px 22px, #552910 22px 27px);
+  --felt-hi: #22874c; --felt-lo: #0b3f21;
+  --rail: 0.6em;
+}
+.bj-felt, .cr-felt, .bc-felt, .rl-board {
+  border: var(--rail) solid transparent;
+  background:
+    radial-gradient(ellipse 80% 70% at 50% 28%, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0) 70%) padding-box,
+    var(--noise) padding-box,
+    radial-gradient(ellipse at 50% 35%, var(--felt-hi), var(--felt-lo) 78%) padding-box,
+    var(--wood) border-box;
+  box-shadow: inset 0 0 0 2px rgba(222, 184, 104, 0.7), inset 0 0.5em 1.6em rgba(0, 0, 0, 0.5), 0 0.3em 0.8em rgba(20, 8, 4, 0.45), 0 0 0 1px #2a1406;
+  border-radius: 1.1em;
+}
+.rl-board { border-radius: 0.8em; --felt-hi: #1f7f47; }
+.rl-cell { border-color: rgba(255, 246, 220, 0.75); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6); }
+.rl-cell.red { background: linear-gradient(#c81c24, #9a1016); }
+.rl-cell.black { background: linear-gradient(#262626, #0c0c0c); }
+.rl-cell.green { background: linear-gradient(#11914a, #076330); }
+
+
+/* Chips: a coloured disc with six white edge inserts, an inlay ring and a raised centre. */
+.rl-chip, .rl-stack, .bj-chip {
+  --c: #8a8f99; --c2: #5f6470; --ins: #fff;
+  background:
+    radial-gradient(circle, var(--c) 0 50%, var(--ins) 50% 53%, var(--c2) 53% 60%, transparent 60.5%),
+    repeating-conic-gradient(from 7deg, var(--ins) 0 20deg, var(--c) 20deg 60deg);
+  border: 0.12em solid rgba(0, 0, 0, 0.35);
+  color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.75);
+}
+.c1 { --c: #8a8f99; --c2: #5f6470; } .c5 { --c: #c8202a; --c2: #8e1219; } .c25 { --c: #23874a; --c2: #135e30; }
+.c100 { --c: #1c1c1c; --c2: #3a3a3a; --ins: #e9d59a; } .c500 { --c: #6f2fd6; --c2: #4b1c9c; --ins: #f7e08a; }
+.rl-chip { width: 3.1em; height: 3.1em; box-shadow: 0 0.14em 0 rgba(0, 0, 0, 0.45), 0 0.2em 0.45em rgba(0, 0, 0, 0.35), inset 0 0.08em 0.1em rgba(255, 255, 255, 0.45); transition: transform 0.12s ease, box-shadow 0.12s ease; }
+.rl-chip:hover:not([disabled]) { transform: translateY(-0.12em); }
+.rl-chip:active:not([disabled]) { transform: translateY(0.05em) scale(0.97); }
+.rl-chip.on { outline: 0; transform: translateY(-0.25em); box-shadow: 0 0 0 0.18em #ffd54a, 0 0 1em rgba(255, 213, 74, 0.85), 0 0.3em 0.5em rgba(0, 0, 0, 0.45); }
+.rl-stack { min-width: 0; width: 1.9em; height: 1.9em; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 0.7em;
+  box-shadow: 0 0.12em 0 rgba(0, 0, 0, 0.5), 0 0.24em 0 -0.02em rgba(0, 0, 0, 0.45), 0 0.3em 0.5em rgba(0, 0, 0, 0.5); animation: cg-chip-in 0.22s cubic-bezier(.2, .9, .3, 1.2) both; }
+@keyframes cg-chip-in { from { transform: translate(-50%, 40%) scale(0.6); opacity: 0; } to { transform: translate(-50%, -50%); opacity: 1; } }
+.cr-bet .rl-stack, .bc-spot .rl-stack, .wh-spot .rl-stack { animation-name: cg-chip-in2; }
+@keyframes cg-chip-in2 { from { transform: translateY(80%) scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
+.bj-chip { --c: #c8202a; --c2: #8e1219; width: 2.4em; height: 2.4em; min-width: 0; display: inline-flex; align-items: center; justify-content: center; line-height: 1; border-radius: 50%;
+  box-shadow: 0 0.12em 0 rgba(0, 0, 0, 0.5), 0 0.24em 0 -0.02em rgba(0, 0, 0, 0.45), 0 0.3em 0.5em rgba(0, 0, 0, 0.5); vertical-align: middle; }
+.bj-chips { gap: 0.55em; }
+
+/* Cards: ivory stock, two corner indices, a big pip or a framed court letter; the back is Lodge red with a gold lattice. */
+.bj-card, .vp-card {
+  background: linear-gradient(155deg, #ffffff, #f6f1e4 60%, #ebe4d2);
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0.1em 0.25em rgba(0, 0, 0, 0.45), 0 0.35em 0.8em rgba(0, 0, 0, 0.22), inset 0 0 0 0.16em #fff;
+  font-family: Georgia, 'Times New Roman', serif; overflow: hidden;
+}
+.bj-card .r, .vp-card .r { left: 6%; top: 4%; display: flex; flex-direction: column; align-items: center; font-size: calc(var(--cw) * 0.27); line-height: 0.95; font-weight: 700; letter-spacing: -0.04em; }
+.bj-card .r em, .vp-card .r em { font-style: normal; font-size: 0.85em; }
+.bj-card .r2, .vp-card .r2 { left: auto; top: auto; right: 6%; bottom: 4%; transform: rotate(180deg); }
+.bj-card .s, .vp-card .s { left: 0; right: 0; top: 50%; bottom: auto; transform: translateY(-50%); font-size: calc(var(--cw) * 0.62); text-align: center; line-height: 1; }
+.bj-card .s.court, .vp-card .s.court { left: 24%; right: 24%; top: 18%; bottom: 18%; transform: none; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: calc(var(--cw) * 0.3);
+  border: 1px solid currentColor; border-radius: 0.15em; background: linear-gradient(160deg, rgba(212, 169, 58, 0.3), rgba(212, 169, 58, 0.06)); }
+.bj-card .s.court b, .vp-card .s.court b { font-size: 1.7em; line-height: 0.9; }
+.bj-card.back, .vp-card.back {
+  background:
+    radial-gradient(circle at 50% 50%, #e9c662 0 13%, #9c1a1f 13.5% 16%, transparent 16.5%),
+    repeating-linear-gradient(45deg, rgba(240, 200, 110, 0.38) 0 1px, transparent 1px 0.42em),
+    repeating-linear-gradient(-45deg, rgba(240, 200, 110, 0.38) 0 1px, transparent 1px 0.42em),
+    linear-gradient(150deg, #a81e26, #6e0f14);
+  border: 1px solid rgba(0, 0, 0, 0.4);
+  box-shadow: 0 0.1em 0.25em rgba(0, 0, 0, 0.45), inset 0 0 0 0.2em #fbf6ea, inset 0 0 0 0.3em #c9a23a;
+}
+.vp-card.held { outline: 0; box-shadow: 0 0 0 0.2em #ffd54a, 0 0 1em rgba(255, 213, 74, 0.7), inset 0 0 0 0.16em #fff; }
+.vp-card { transition: transform 0.15s ease; }
+@keyframes bj-deal { from { transform: translate(1.2em, -2.2em) rotate(-14deg) scale(0.85); opacity: 0; } 60% { opacity: 1; } to { transform: none; opacity: 1; } }
+
+/* Buttons: the house look (ink border, mustard), with a pressed edge so they feel physical. */
+.cg-btn { box-shadow: 0 0.16em 0 var(--ink, #14213d); transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s; background-image: linear-gradient(rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 55%); }
+.cg-btn:hover:not([disabled]) { filter: brightness(1.06); }
+.cg-btn:active:not([disabled]) { transform: translateY(0.12em); box-shadow: 0 0.04em 0 var(--ink, #14213d); }
+.cg-btn.alt { background-color: rgba(255, 255, 255, 0.6); }
+.cg-btn.big { background-color: #23874a; background-image: linear-gradient(#3fb36a, #1f7a41 60%, #17643a); border-color: #0d3b1d; box-shadow: 0 0.18em 0 #0d3b1d, 0 0.4em 0.8em rgba(13, 59, 29, 0.35); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45); }
+.cg-btn.big:not([disabled]) { animation: cg-ready 2.4s ease-in-out infinite; }
+@keyframes cg-ready { 50% { box-shadow: 0 0.18em 0 #0d3b1d, 0 0 1.1em rgba(63, 179, 106, 0.75); } }
+.cg-msg { font-family: var(--f-head, sans-serif); letter-spacing: 0.03em; font-size: 1.12em; }
+.cg-msg.win { color: #15703a; text-shadow: 0 0 0.6em rgba(255, 213, 74, 0.7); }
+
+/* Win moment (game/casino/common.ts celebrate): a flash over the card and the amount counting up. */
+.cf-card { position: relative; }
+.cg-cele { position: absolute; inset: 0; pointer-events: none; z-index: 70; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.cg-cele::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 40%, rgba(255, 224, 120, 0.75), rgba(255, 190, 60, 0.2) 45%, rgba(255, 190, 60, 0) 70%); animation: cg-flash 0.9s ease-out both; }
+.cg-cele-in { position: relative; display: flex; flex-direction: column; align-items: center; padding: 0.35em 1.4em 0.45em; border-radius: 0.6em; background: linear-gradient(#2a1206, #120602); border: 0.18em solid #e9c662; box-shadow: 0 0 0 0.12em #5a3a08, 0 0 2em rgba(255, 200, 80, 0.8), 0 0.6em 1.4em rgba(0, 0, 0, 0.5); animation: cg-pop 2.1s cubic-bezier(.2, 1.3, .4, 1) both; }
+.cg-cele-in small { font: 800 0.85em/1 var(--f-head, sans-serif); letter-spacing: 0.3em; text-transform: uppercase; color: #f5d77e; }
+.cg-cele-in b { font: 800 2.6em/1 var(--f-head, sans-serif); letter-spacing: 0.02em; background: linear-gradient(#fff7d1, #f2c94c 55%, #b9831b); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0.04em 0 #5a3a08); font-variant-numeric: tabular-nums; }
+.cg-cele.big .cg-cele-in { animation-duration: 3s; }
+.cg-cele.big .cg-cele-in b { font-size: 3.4em; }
+.cg-cele i { position: absolute; top: -1.5em; left: var(--x); width: 1.2em; height: 1.2em; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff6c8, #e9c662 40%, #9a6c12); box-shadow: 0 0 0 0.08em #7a5a12; animation: cg-coin 1.6s cubic-bezier(.4, 0, .8, .6) var(--d) both; }
+@keyframes cg-flash { from { opacity: 1; } to { opacity: 0; } }
+@keyframes cg-pop { 0% { transform: scale(0.4); opacity: 0; } 12% { transform: scale(1.08); opacity: 1; } 22% { transform: scale(1); } 82% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(0.96) translateY(-0.4em); } }
+@keyframes cg-coin { to { transform: translateY(40em) rotate(var(--r)); } }
+
+/* Slot machines: a cabinet with a lit topper (marquee bulbs chase round it), a chrome reel window with glass, reels
+   that blur while they run and thunk when they land. Each machine's colours come from its theme. */
+.sl-machine {
+  border: 0.32em solid transparent; border-radius: 1em; padding: 0.55em 0.7em 0.6em;
+  background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--accent) 35%, var(--bg)), var(--bg) 70%) padding-box,
+    linear-gradient(135deg, #f5f5f5, #9aa0a6 25%, #e8eaed 45%, #6b7075 70%, #d7d9dc) border-box;
+  box-shadow: inset 0 0 1.6em rgba(0, 0, 0, 0.65), 0 0.4em 1em rgba(0, 0, 0, 0.4);
+}
+.sl-topper { position: relative; text-align: center; margin: -0.15em -0.1em 0.45em; padding: 0.6em 0.4em 0.55em; border-radius: 0.7em 0.7em 0.3em 0.3em;
+  background: radial-gradient(ellipse at 50% 120%, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent) 45%, color-mix(in srgb, var(--accent) 55%, #000));
+  box-shadow: inset 0 0 0 0.14em rgba(255, 255, 255, 0.35), 0 0 1.4em color-mix(in srgb, var(--accent) 70%, transparent); overflow: hidden; }
+.sl-topper b { display: block; font: 800 1.45em/1 var(--f-head, sans-serif); letter-spacing: 0.08em; color: #fff; text-shadow: 0 0.05em 0 rgba(0, 0, 0, 0.5), 0 0 0.6em rgba(255, 255, 255, 0.8); text-transform: uppercase; }
+.sl-topper small { display: block; font: 700 0.72em/1.2 var(--f-head, sans-serif); letter-spacing: 0.2em; color: rgba(255, 255, 255, 0.92); text-transform: uppercase; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.5); margin-top: 0.15em; }
+.sl-bulbs { position: absolute; left: 0.35em; right: 0.35em; top: 0.16em; height: 0.36em;
+  background: radial-gradient(circle, #fffbe0 0 30%, rgba(255, 240, 170, 0.6) 45%, transparent 62%) 0 50% / 0.8em 100% repeat-x;
+  animation: sl-chase 0.5s steps(2) infinite; filter: drop-shadow(0 0 0.2em #fff3a0); }
+.sl-bulbs.dn { top: auto; bottom: 0.16em; animation-direction: reverse; }
+@keyframes sl-chase { to { background-position-x: 0.8em; } }
+.sl-frame { border: 0.28em solid transparent; border-radius: 0.45em; background: #050505 padding-box, linear-gradient(160deg, #fdfdfd, #8d9399 30%, #f1f3f4 52%, #5f656b 78%, #c9ccd0) border-box; box-shadow: 0 0 0 0.12em rgba(0, 0, 0, 0.6), 0 0.3em 0.7em rgba(0, 0, 0, 0.5); overflow: hidden; }
+.sl-frame::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(172deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.04) 34%, rgba(255, 255, 255, 0) 60%); z-index: 2; }
+.sl-reel { background: linear-gradient(#a59f8c, #f4f0e2 18%, #fffdf6 50%, #f4f0e2 82%, #a59f8c); }
+.sl-reel::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0.9em 0.8em -0.5em rgba(0, 0, 0, 0.55), inset 0 -0.9em 0.8em -0.5em rgba(0, 0, 0, 0.55); }
+.sl-reel.spin .sl-strip { filter: blur(1.2px) saturate(0.8); }
+.sl-reel.stop .sl-strip { animation: sl-thunk 0.22s ease-out; }
+@keyframes sl-thunk { 40% { translate: 0 0.16em; } }
+.sl-win { font-size: 1.25em; text-shadow: 0 0 0.6em var(--accent); }
+.sl-machine .cg-stat { color: var(--fg); }
+.sl-machine .cg-stat b { color: #fff; text-shadow: 0 0 0.4em var(--accent); }
+.sl-machine .sl-step b { min-width: 2.2em; display: inline-block; text-align: center; background: rgba(0, 0, 0, 0.55); border-radius: 0.25em; padding: 0.15em 0.2em; font-variant-numeric: tabular-nums; }
+.sl-machine .cg-btn.alt { background-color: rgba(255, 255, 255, 0.82); }
+
+/* Video poker: the machine's glass, framed in chrome. */
+.vp-screen { border: 0.3em solid transparent; border-radius: 0.7em; background: radial-gradient(ellipse at 50% 0%, #2b3fc0, #0b1457 75%) padding-box, linear-gradient(160deg, #fdfdfd, #8d9399 30%, #f1f3f4 52%, #5f656b 78%, #c9ccd0) border-box; box-shadow: inset 0 0 1.6em rgba(0, 0, 0, 0.6), 0 0.35em 0.9em rgba(0, 0, 0, 0.4); position: relative; }
+.vp-screen::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: 0.4em; background: linear-gradient(170deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 40%); }
+.vp-pt { text-shadow: 0 0 0.4em rgba(255, 226, 122, 0.5); }
+.vp-hand { color: #ffe27a; text-shadow: 0 0 0.5em rgba(255, 226, 122, 0.8); }
+.vp-hold.on { box-shadow: 0 0 0.6em rgba(255, 213, 74, 0.8); }
+
+/* Craps: real dice (pips on a 3x3 grid) that tumble, then land. */
+.cr-dice { display: flex; gap: 0.18em; font-size: 1em; min-width: 0; perspective: 300px; }
+.cr-die { width: 2.6em; height: 2.6em; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); grid-template-areas: "p1 p2 p3" "p4 p5 p6" "p7 p8 p9"; padding: 0.32em; box-sizing: border-box; border-radius: 0.42em;
+  background: radial-gradient(circle at 30% 25%, #ff5a60, #c8141c 50%, #7c070c); box-shadow: inset 0 0 0 0.06em rgba(255, 255, 255, 0.35), inset -0.12em -0.16em 0.3em rgba(0, 0, 0, 0.45), 0 0.2em 0.35em rgba(0, 0, 0, 0.5); text-shadow: none; margin: 0; }
+.cr-die i { width: 0.5em; height: 0.5em; place-self: center; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #ffffff, #e2e2e2 60%, #a9a9a9); box-shadow: inset 0 0.05em 0.08em rgba(0, 0, 0, 0.35); }
+.cr-die.shake { animation: cr-tumble 0.42s linear infinite; animation-delay: calc(var(--k) * -0.17s); }
+.cr-die.land { animation: cr-land 0.4s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes cr-tumble { 0% { transform: translate(0, 0) rotate(0) rotateX(0); } 25% { transform: translate(0.2em, -0.5em) rotate(95deg) rotateX(35deg); } 50% { transform: translate(-0.1em, 0.1em) rotate(190deg) rotateX(0); } 75% { transform: translate(-0.25em, -0.4em) rotate(280deg) rotateX(-35deg); } 100% { transform: translate(0, 0) rotate(360deg); } }
+@keyframes cr-land { 0% { transform: translateY(-0.5em) rotate(-18deg) scale(1.1); } 100% { transform: none; } }
+.cr-puck.on { background: radial-gradient(circle at 35% 30%, #fff, #e8e8e8 60%, #bdbdbd); box-shadow: 0 0.15em 0.3em rgba(0, 0, 0, 0.5); }
+.cr-puck.off { background: radial-gradient(circle at 35% 30%, #444, #111 65%); box-shadow: 0 0.15em 0.3em rgba(0, 0, 0, 0.5); }
+.cr-bet { border-color: rgba(255, 246, 220, 0.85); background: rgba(0, 0, 0, 0.16); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.5); transition: background 0.15s; }
+.cr-bet:hover:not([disabled]) { background: rgba(255, 255, 255, 0.12); }
+.cr-bet b { font-size: 1.05em; }
+.cr-bet.cr-field { background: rgba(212, 169, 58, 0.22); }
+.cr-bet.has { background: rgba(255, 213, 74, 0.22); }
+
+/* Baccarat: the three betting boxes as inlaid felt with gold edges. */
+.bc-spot { border: 0.14em solid rgba(233, 198, 98, 0.85); box-shadow: inset 0 0 1em rgba(0, 0, 0, 0.35), 0 0.15em 0 rgba(0, 0, 0, 0.35); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.5); }
+.bc-spot.player { background: linear-gradient(#2c62e8, #173fa6); } .bc-spot.banker { background: linear-gradient(#cf222b, #8d1016); } .bc-spot.tie { background: linear-gradient(#2fa25a, #1a6a37); }
+.bc-spot.has { outline: 0; box-shadow: 0 0 0 0.16em #ffd54a, 0 0 1em rgba(255, 213, 74, 0.7), inset 0 0 1em rgba(0, 0, 0, 0.3); }
+.bc-hand.win { box-shadow: 0 0 1.2em rgba(255, 213, 74, 0.5); }
+
+/* Keno: a lit board in the lounge style, numbers as lamps. */
+.kn-grid { background: linear-gradient(#1a2547, #0c1430); box-shadow: 0 0 0 0.25em #c9a23a, 0 0.3em 0.8em rgba(0, 0, 0, 0.4), inset 0 0 1.2em rgba(0, 0, 0, 0.6); border-radius: 0.7em; gap: 0.25em; padding: 0.4em; }
+.kn-n { background: radial-gradient(circle at 50% 30%, #3a4c80, #1f2c55); border-color: rgba(255, 255, 255, 0.18); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6); transition: transform 0.1s; }
+.kn-n:hover:not([disabled]) { filter: brightness(1.3); }
+.kn-n.pick { background: radial-gradient(circle at 50% 30%, #ffe27a, #e0a100 70%); color: #1a1205; text-shadow: none; box-shadow: 0 0 0.5em rgba(255, 200, 60, 0.6); }
+.kn-n.drawn { background: radial-gradient(circle at 50% 30%, #f2f2f2, #9ca3af); color: #111; text-shadow: none; animation: kn-pop 0.3s ease-out; }
+.kn-n.hit, .kn-n.pick.drawn { background: radial-gradient(circle at 50% 30%, #b7ffcf, #22c55e 65%); color: #052e16; box-shadow: 0 0 0.8em #22c55e; }
+@keyframes kn-pop { from { transform: scale(1.35); } }
+
+/* Big wheel and roulette canvases sit on a soft spotlight. */
+.wh-wheel { background: radial-gradient(circle, rgba(255, 214, 120, 0.35), rgba(255, 214, 120, 0) 70%); border-radius: 50%; }
+.wh-wheel canvas { filter: drop-shadow(0 0.4em 0.6em rgba(0, 0, 0, 0.45)); }
+.wh-spot { border: 0.14em solid rgba(0, 0, 0, 0.6); box-shadow: inset 0 0.1em 0 rgba(255, 255, 255, 0.3), inset 0 -0.2em 0.5em rgba(0, 0, 0, 0.25), 0 0.15em 0 rgba(0, 0, 0, 0.4); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45); }
+.wh-spot.s1 { text-shadow: none; }
+.wh-spot.has { outline: 0; box-shadow: 0 0 0 0.16em #ffd54a, 0 0 1em rgba(255, 213, 74, 0.7); }
+.rl-over { background: radial-gradient(circle at 50% 45%, rgba(60, 30, 10, 0.86), rgba(8, 4, 4, 0.95) 70%); }
+.rl-res { font: 800 1.25em/1.3 var(--f-head, sans-serif); letter-spacing: 0.04em; }
+.rl-h, .bc-dot, .wh-h { box-shadow: inset 0 0 0 0.1em rgba(255, 255, 255, 0.35), 0 0.08em 0.15em rgba(0, 0, 0, 0.4); }
+
+/* Phones: every number, chip and bet button at least 40 px to tap. */
+@media (pointer: coarse) {
+  .rl-chip { width: 44px; height: 44px; font-size: 14px; }
+  .cg-btn { min-height: 42px; }
+  .cr-row .cg-btn { min-height: 40px; min-width: 40px; font-size: 0.85em; }
+  .cr-bet { min-height: 44px; }
+  .kn-n { min-height: 40px; font-size: 15px; }
+  .bc-spot, .wh-spot { min-height: 48px; }
+  .sl-step .cg-btn { min-width: 42px; min-height: 42px; }
+}
+@media (pointer: coarse) and (max-width: 560px) {
+  .kn-grid { grid-template-columns: repeat(8, 1fr); width: 100%; padding: 0.25em; gap: 3px; }
+}
+@media (max-height: 480px) and (pointer: coarse) {
+  .rl-chip { width: 42px; height: 42px; font-size: 13px; }
+  .rl-ctl .cg-btn, .cg-btn.big { min-height: 42px; }
+  .kn-n { min-height: 40px; }
+  .kn-grid { width: 100%; }
+}

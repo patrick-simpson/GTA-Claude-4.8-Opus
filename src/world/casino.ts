@@ -122,7 +122,8 @@ function lodgeMaterial(level: number, ao: THREE.Texture | null, offset = false):
           pc = max(pc, 1.0 - smoothstep(2.0, 6.0, length(vCsP.xz - vec2(${(CS.CX + 39).toFixed(1)}, ${(CS.CZ + CS.HOTEL.z0 - 2).toFixed(1)}))));
           pc = max(pc, 0.7 * (1.0 - smoothstep(3.0, 7.0, length(vCsP.xz - vec2(${(CS.CX + CS.SIGN.x).toFixed(1)}, ${(CS.CZ + CS.SIGN.z).toFixed(1)})))));
           csGlow += diffuseColor.rgb * vec3(1.0, 0.72, 0.45) * 0.55 * pc * uNight;
-        }`)
+        }
+        vec3 csBase = diffuseColor.rgb;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = csRough;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = csMetal;')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
@@ -131,6 +132,13 @@ function lodgeMaterial(level: number, ao: THREE.Texture | null, offset = false):
         reflectedLight.directSpecular *= mix(1.0, ambientOcclusion, 0.55);
         #endif`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += csGlow;');
+    // The lot is ploughed and its paint kept clear (the town's snow cover lands first, then this takes some back): the
+    // stall lines and the crosswalk read in winter, the walks are shovelled, the asphalt shows in the driving lanes.
+    if (level === 3) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', `
+        if (csCode == 7.0) material.diffuseColor = mix(material.diffuseColor, csBase, 0.85);
+        else if (csCode == 0.0) material.diffuseColor = mix(material.diffuseColor, csBase, 0.55);
+        else if (csCode == 6.0) material.diffuseColor = mix(material.diffuseColor, csBase, 0.35 + 0.3 * smoothstep(0.3, 0.7, csN(vCsP.xz * 0.15)));
+        #include <lights_fragment_begin>`);
   };
   m.customProgramCacheKey = () => 'casino' + level + (ao ? 'ao' : '') + (offset ? 'o' : '');
   return m;
@@ -165,6 +173,7 @@ export class Casino {
   private low: boolean;
   private mats: THREE.MeshStandardMaterial[] = [];
   private pools: THREE.MeshBasicMaterial | null = null;
+  private beams: THREE.Mesh | null = null;
   /** The walk-in gaming floor (unit 2). */
   readonly interior: CasinoInterior;
 
@@ -178,8 +187,11 @@ export class Casino {
     const trees: [string, number, number][] = [
       ['maple', -31, -8], ['redoak', -31, 6], ['maple', -31, 20], ['redoak', -31, 34], ['maple', 52, -4], ['maple', 52, 14], ['redoak', 52, 30],
       ['shrub', -31, -2], ['shrub', -31, 13], ['shrub', -31, 27], ['shrub', -31, 41], ['shrub', 52, 4], ['shrub', 52, 22],
+      ['spruce', -9.6, -3.0], ['spruce', 9.6, -3.0], ['spruce', -24.2, -21.5], ['spruce', -32.6, -21.0], ['spruce', 30.0, -14.2], ['spruce', 48.6, -14.2],
+      ['shrub', -26.6, -0.8], ['shrub', -19.4, -0.8], ['shrub', -12.8, -0.8], ['shrub', -7.2, -0.8], ['shrub', 7.2, -0.8], ['shrub', 12.8, -0.8],
+      ['shrub', 19.4, -0.8], ['shrub', 26.6, -0.8], ['hedge', -27.2, -0.8], ['hedge', 27.2, -0.8],
     ];
-    trees.forEach(([kind, x, z], i) => plantExtra(kind, CS.CX + x, 0.19, CS.CZ + z, i * 1.3, kind === 'shrub' ? 0.9 : 0.6 + 0.08 * (i % 3), green[i % 3]));
+    trees.forEach(([kind, x, z], i) => plantExtra(kind, CS.CX + x, 0.19, CS.CZ + z, i * 1.3, kind === 'shrub' ? 0.9 : kind === 'hedge' ? 0.7 : kind === 'spruce' ? 0.55 + 0.06 * (i % 3) : 0.6 + 0.08 * (i % 3), kind === 'spruce' ? 0x3f6b45 : green[i % 3]));
     if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('casino') === '0') return;
     void this.load();
   }
@@ -208,6 +220,7 @@ export class Casino {
     U.uTime.value = (U.uTime.value + dt) % 3600;
     this.interior.update(dt);
     U.uKit.value = this.interior.live ? 1 : 0;
+    if (this.beams) this.beams.visible = U.uNight.value > 0.05 && !this.interior.inside;
     const env = this.env();
     for (const m of this.mats) if (m.envMap !== env) { m.envMap = env; m.envMapIntensity = 0.8; m.needsUpdate = true; }
   }
@@ -215,6 +228,7 @@ export class Casino {
   setNight(n: number): void {
     U.uNight.value = n;
     if (this.pools) { this.pools.opacity = n; this.pools.visible = n > 0.02; }
+    if (this.beams) this.beams.visible = n > 0.05 && !this.interior.inside;
   }
 
   private async load(): Promise<void> {
@@ -249,6 +263,7 @@ export class Casino {
     const lg = geo.get('cs_lot');
     if (lg) {
       const lm = lodgeMaterial(3, null, true);
+      lm.userData.snowRoad = true;
       this.mats.push(lm);
       const lot = new THREE.Mesh(lg, lm);
       lot.receiveShadow = !this.low; lot.name = 'casino-lot';
@@ -262,7 +277,60 @@ export class Casino {
     }
     place(lit); this.group.add(lit);
     this.lampPools();
+    this.searchlights();
     this.update(0);
+  }
+
+  /**
+   * Two searchlights on the hall's roof sweeping the night sky, the way a casino says where it is: seen from across the
+   * town, so the lodge can be found among the towers after dark. One draw (both beams in one geometry, turned in the
+   * vertex shader), additive, at night only; hidden from inside the hall.
+   */
+  private searchlights(): void {
+    const parts: THREE.BufferGeometry[] = [];
+    for (const b of [0, 1]) {
+      const g = new THREE.CylinderGeometry(7.5, 0.35, 240, 20, 1, true).translate(0, 120, 0);
+      g.setAttribute('aBeam', new THREE.Float32BufferAttribute(new Array(g.getAttribute('position').count).fill(b), 1));
+      parts.push(g);
+    }
+    const geo = mergeGeometries(parts);
+    const bases = [new THREE.Vector3(CS.CX - 17, 10.9, CS.CZ + 28), new THREE.Vector3(CS.CX + 15, 10.9, CS.CZ + 30)];
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uNight: U.uNight, uTime: U.uTime, uB0: { value: bases[0] }, uB1: { value: bases[1] } },
+      vertexShader: /* glsl */ `
+        attribute float aBeam;
+        uniform float uTime; uniform vec3 uB0, uB1;
+        varying float vT; varying vec3 vN; varying vec3 vV;
+        void main() {
+          // Each beam leans 22-30 degrees off the vertical and swings round on its own slow sweep.
+          float t = uTime * (aBeam < 0.5 ? 0.21 : -0.17) + aBeam * 2.4;
+          float lean = 0.42 + 0.1 * sin(uTime * 0.13 + aBeam * 3.0);
+          vec3 axis = normalize(vec3(sin(t) * sin(lean), cos(lean), cos(t) * sin(lean)));
+          vec3 side = normalize(cross(axis, vec3(0.0, 0.0, 1.0) + vec3(0.001)));
+          vec3 fwd = cross(side, axis);
+          mat3 R = mat3(side, axis, fwd);
+          vec3 p = R * vec3(position.x, position.y, position.z) + (aBeam < 0.5 ? uB0 : uB1);
+          vT = position.y / 240.0;
+          vN = normalize(R * normal);
+          vec4 wp = vec4(p, 1.0);
+          vV = cameraPosition - wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uNight;
+        varying float vT; varying vec3 vN; varying vec3 vV;
+        void main() {
+          float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
+          float a = edge * pow(1.0 - vT, 1.4) * smoothstep(0.0, 0.02, vT) * 0.16 * uNight;
+          gl_FragColor = vec4(vec3(1.0, 0.9, 0.72) * a, 1.0);
+        }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.name = 'casino-searchlights';
+    this.beams = mesh;
+    this.group.add(mesh);
+    this.setNight(U.uNight.value);
   }
 
   /** Warm pools of light on the asphalt under the lot lights and under the porte-cochere, at night only. */

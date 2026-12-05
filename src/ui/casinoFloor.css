@@ -3,6 +3,8 @@
 .cf-back { z-index: 42; background: rgba(20, 8, 12, 0.42); }
 .cf-card { width: min(58em, calc(100% - 1.2em)); min-height: min(26em, calc(100% - 1.2em)); display: flex; flex-direction: column; }
 .cf-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.8em; flex-wrap: wrap; border-bottom: 3px solid var(--ink, #14213d); padding-bottom: 0.5em; margin-bottom: 0.6em; }
+.cf-back.side { justify-content: flex-end; padding-right: 1.2em; background: linear-gradient(90deg, rgba(20, 8, 12, 0) 35%, rgba(20, 8, 12, 0.5)); }
+.cf-back.side .cf-card { width: min(40em, 54vw); max-height: calc(100% - 1.6em); }
 .cf-right { display: flex; align-items: center; gap: 0.8em; }
 .cf-right .nl-wallet { font: 800 1.3em/1 var(--f-head, 'Arial Narrow', sans-serif); }
 .cf-body { flex: 1 1 auto; overflow: auto; }
@@ -11,7 +13,7 @@
 .cf-tgr .cf-crt { background: #030803; color: #4cff5a; font: 600 0.95em/1.35 'IBM Plex Mono', Consolas, monospace; padding: 0.7em 0.9em; border: 3px solid #2a2a22; text-shadow: 0 0 6px rgba(76, 255, 90, 0.6); white-space: pre-wrap; margin: 0 0 0.6em; }
 .cf-tgr a.nl-btn { text-decoration: none; display: inline-flex; align-items: center; }
 @media (max-width: 640px), (max-height: 480px) {
-  .cf-card { width: 100%; height: 100%; max-height: 100%; min-height: 0; border-width: 0; box-shadow: none; padding: 0.6em 0.8em; }
+  .cf-card { width: 100%; height: 100%; max-height: 100%; min-height: 0; border-width: 0; box-shadow: none; padding: 0.6em 0.8em; box-sizing: border-box; }
 }
 
 /* Casino unit 5: the public board's panel (game/casinoBoard.ts). */
@@ -27,3 +29,26 @@
 .cb-none { opacity: 0.7; margin: 0.6em 0; }
 .cb-mine { margin-top: 0.8em; }
 @media (max-width: 640px), (max-height: 480px) { .cb-cols { grid-template-columns: 1fr; } }
+
+/* Quality pass (Dec 4): the board reads like the lit board over the bar (navy glass, a gold frame, lamp-bright
+   figures); the Telnet Game Room's screens sit in a beige 1990s monitor bezel with its power lamp. */
+.cb section { background: radial-gradient(ellipse at 50% 0%, #1c2850, #0b1124 75%); color: #f3ead2; border: 0.2em solid #c9a23a; border-radius: 0.6em; padding: 0.45em 0.75em 0.6em; box-shadow: 0 0 0 0.12em #5a3a08, inset 0 0 1.2em rgba(0, 0, 0, 0.6), 0 0.3em 0.7em rgba(20, 8, 4, 0.35); }
+.cb h3 { color: #ffd77a; border-bottom-color: rgba(255, 215, 122, 0.55); text-shadow: 0 0 0.5em rgba(255, 200, 80, 0.55); }
+.cb-row { border-bottom: 1px dotted rgba(255, 255, 255, 0.18); }
+.cb-row b { font-family: var(--f-head, sans-serif); letter-spacing: 0.03em; font-size: 1.05em; }
+.cb-row span { color: #b8c4e0; opacity: 1; }
+.cb-row i { font-family: var(--f-head, sans-serif); font-size: 1.1em; }
+.cb-row i.up { color: #5ee88f; text-shadow: 0 0 0.5em rgba(94, 232, 143, 0.6); }
+.cb-row i.dn { color: #ff8a80; }
+.cb-row.me { background: linear-gradient(90deg, rgba(240, 162, 2, 0.32), rgba(240, 162, 2, 0.08)); }
+.cb-none { color: #b8c4e0; }
+.cf-tgr .cf-crt, .tn-screen {
+  border: 0.85em solid transparent; border-radius: 0.9em;
+  background: radial-gradient(ellipse at 50% 45%, #052a0c, #020a04 70%) padding-box, linear-gradient(160deg, #efe8d2, #cfc6aa 45%, #a99f84) border-box;
+  box-shadow: inset 0 0 1.6em rgba(0, 0, 0, 0.9), inset 0 0 0 2px rgba(0, 0, 0, 0.5), 0 0.35em 0.8em rgba(20, 8, 4, 0.4), 0 0 2.2em rgba(70, 255, 116, 0.14);
+  position: relative;
+}
+.cf-tgr .cf-crt { font-size: 1.15em; line-height: 1.4; padding: 0.8em 1em; background-image: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0 2px, rgba(0, 0, 0, 0.22) 2px 3px), radial-gradient(ellipse at 50% 45%, #052a0c, #020a04 70%), linear-gradient(160deg, #efe8d2, #cfc6aa 45%, #a99f84);
+  background-clip: padding-box, padding-box, border-box; animation: tn-flick 4s steps(1) infinite; }
+.cf-tgr .cf-crt::after, .tn-screen::before { content: ''; position: absolute; right: -0.55em; bottom: -0.6em; width: 0.4em; height: 0.4em; border-radius: 50%; background: #5bff7a; box-shadow: 0 0 0.5em #5bff7a; }
+@keyframes tn-flick { 0%, 100% { filter: none; } 47% { filter: brightness(1.06); } 48% { filter: none; } }

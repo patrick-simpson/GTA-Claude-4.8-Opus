@@ -3,7 +3,7 @@
 import '../../ui/casinoGames.css';
 import type { CasinoCtx, CasinoGame } from '../casinoFloor';
 import { BJRound, CUT_REMAINING, DECKS, RANK_GLYPH, SUIT_GLYPH, Shoe, basicMove, total, type BJCard, type BJHand } from './blackjackRules';
-import { $, esc, Timers, clampBet } from './common';
+import { $, esc, Timers, cardFace, clampBet } from './common';
 
 const CHIPS = [1, 5, 25, 100, 500];
 
@@ -200,7 +200,7 @@ class Blackjack implements CasinoGame {
     const d = this.fresh.has(key) ? ' style="--d:.05s"' : ' style="animation:none"';
     if (!c) return `<div class="bj-card back"${d}></div>`;
     const red = c.s === 1 || c.s === 2;
-    return `<div class="bj-card${red ? ' red' : ''}"${d}><span class="r">${RANK_GLYPH[c.r]}</span><span class="s">${SUIT_GLYPH[c.s]}</span></div>`;
+    return `<div class="bj-card${red ? ' red' : ''}"${d}>${cardFace(RANK_GLYPH[c.r], SUIT_GLYPH[c.s])}</div>`;
   }
   private totalText(cards: BJCard[]): string {
     const t = total(cards);
@@ -235,7 +235,7 @@ class Blackjack implements CasinoGame {
     let ctl = '';
     if (!r || r.phase === 'done') {
       const busy = this.revealing;
-      ctl = `<div class="bj-chips">${CHIPS.map((c) => `<button class="cg-btn" data-a="chip" data-v="${c}" ${busy || c > ctx.limits.max ? 'disabled' : ''}>+${c}</button>`).join('')}</div>
+      ctl = `<div class="bj-chips">${CHIPS.map((c) => `<button class="rl-chip c${c}" data-a="chip" data-v="${c}" ${busy || c > ctx.limits.max ? 'disabled' : ''} aria-label="Add ${c} to the bet">+${c}</button>`).join('')}</div>
         <div class="cg-bar"><button class="cg-btn alt" data-a="clear" ${busy ? 'disabled' : ''}>Min</button><button class="cg-btn alt" data-a="half" ${busy ? 'disabled' : ''}>&frac12;</button><button class="cg-btn alt" data-a="dbl" ${busy ? 'disabled' : ''}>x2</button>
         <div class="cg-stat"><small>Bet</small><b>${$(this.bet)}</b></div>
         <button class="cg-btn big" data-a="deal" ${busy ? 'disabled' : ''}>${r ? 'Deal again' : 'Deal'}</button></div>`;

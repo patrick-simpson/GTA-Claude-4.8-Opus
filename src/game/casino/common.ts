@@ -50,3 +50,32 @@ export class Anim {
   get running(): boolean { return this.live; }
 }
 export const easeOut = (p: number): number => 1 - Math.pow(1 - p, 3);
+
+/** A playing card's face (inside .bj-card / .vp-card): corner indices top-left and bottom-right, the big pip or a
+ * court letter in the middle. rank is the text ('A', '10', 'K'), suit the glyph. */
+export function cardFace(rank: string, suit: string): string {
+  const court = rank === 'J' || rank === 'Q' || rank === 'K';
+  const idx = `${rank}<em>${suit}</em>`;
+  return `<span class="r">${idx}</span><span class="s${court ? ' court' : ''}">${court ? `<b>${rank}</b>${suit}` : suit}</span><span class="r r2">${idx}</span>`;
+}
+
+/** The win moment every game shares: a short gold flash over the panel and the amount counting up. */
+export function celebrate(host: HTMLElement, net: number, big: boolean): void {
+  host.querySelectorAll('.cg-cele').forEach((e) => e.remove());
+  const el = document.createElement('div');
+  el.className = 'cg-cele' + (big ? ' big' : '');
+  let coins = '';
+  if (big) for (let i = 0; i < 18; i++) coins += `<i style="--x:${(Math.random() * 100).toFixed(1)}%;--d:${(Math.random() * 0.7).toFixed(2)}s;--r:${Math.round(Math.random() * 720 - 360)}deg"></i>`;
+  el.innerHTML = `<div class="cg-cele-in"><small>${big ? 'Big win' : 'Winner'}</small><b>+$0</b></div>${coins}`;
+  host.appendChild(el);
+  const b = el.querySelector('b') as HTMLElement, T = big ? 1500 : 850, t0 = performance.now();
+  const tick = (): void => {
+    if (!el.isConnected) return;
+    const p = Math.min(1, (performance.now() - t0) / T);
+    b.textContent = '+' + $(Math.round(net * easeOut(p)));
+    if (p < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  window.setTimeout(() => { b.textContent = '+' + $(net); }, T + 50);
+  window.setTimeout(() => el.remove(), big ? 3000 : 2100);
+}

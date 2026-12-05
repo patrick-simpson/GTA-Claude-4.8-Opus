@@ -7,6 +7,7 @@ import { $, Timers, esc, whyNot } from './common';
 
 const CHIPS = [1, 5, 25, 100, 500];
 const FACE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+const PIPS: number[][] = [[], [5], [3, 7], [3, 5, 7], [1, 3, 7, 9], [1, 3, 5, 7, 9], [1, 3, 4, 6, 7, 9]];
 
 class Craps implements CasinoGame {
   readonly kind = 'craps' as const;
@@ -156,15 +157,24 @@ class Craps implements CasinoGame {
       this.staked = this.table.total() > 0 ? 0 : 0; this.back = 0;
     }
     this.draw();
+    this.root.querySelectorAll('.cr-die').forEach((e) => e.classList.add('land'));
   }
 
   private paintDice(shake: boolean): void {
     const d = this.root.querySelector('.cr-dice');
-    if (d) d.innerHTML = this.diceHtml(shake);
+    if (!d) return;
+    // While tumbling, change the faces in place so the tumble animation keeps running smoothly.
+    const els = d.querySelectorAll<HTMLElement>('.cr-die.shake');
+    if (shake && els.length === 2) {
+      els.forEach((e, k) => { const n = this.dice[k] || 5; e.dataset.n = String(n); e.innerHTML = PIPS[n].map((p) => `<i style="grid-area:p${p}"></i>`).join(''); });
+      return;
+    }
+    d.innerHTML = this.diceHtml(shake);
   }
   private diceHtml(shake: boolean): string {
-    const f = (n: number): string => `<span class="cr-die${shake ? ' shake' : ''}">${n ? FACE[n] : '⚄'}</span>`;
-    return f(this.dice[0]) + f(this.dice[1]);
+    // Real dice: casino-red cubes with white pips on a 3x3 grid (FACE keeps the glyph for screen readers).
+    const f = (n: number, k: number): string => `<span class="cr-die${shake ? ' shake' : ''}" data-n="${n || 5}" role="img" aria-label="${FACE[n || 5]}" style="--k:${k}">${(PIPS[n || 5]).map((p) => `<i style="grid-area:p${p}"></i>`).join('')}</span>`;
+    return f(this.dice[0], 0) + f(this.dice[1], 1);
   }
 
   private amountOn(kind: CrapsKind, num = 0): number {

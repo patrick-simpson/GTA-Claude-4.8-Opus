@@ -239,19 +239,77 @@ def shell(m, lit):
 
 
 def chandelier(m, lit, x, z, r=1.0):
+    """Where a crystal chandelier hangs (the game instances ck_p_chand there, scaled by r) and its light for the bake."""
     y = BEAM_Y - 0.15
-    cyl(m, x, z, 0.03, y - 0.9, CEIL - 0.2, BRASS, A_BRASS, 6, top=False)
-    for (rr, yy) in ((r, y - 1.25), (r * 0.62, y - 0.95)):
-        cyl(m, x, z, rr, yy - 0.04, yy, BRASS, A_BRASS, 20, top=False)
-        n = int(rr * 26)
-        for k in range(n):
-            t = 2 * pi * k / n
-            cx_, cz_ = x + rr * sin(t), z + rr * cos(t)
-            lit.box(cx_ - 0.03, cx_ + 0.03, yy - 0.28, yy - 0.04, cz_ - 0.03, cz_ + 0.03, 0xfff0d6, 1.0, skip='t')
-            lit.box(cx_ - 0.018, cx_ + 0.018, yy - 0.4, yy - 0.28, cz_ - 0.018, cz_ + 0.018, 0xffe6c0, 1.0, skip='tb')
-    cyl(lit, x, z, 0.18, y - 1.5, y - 0.9, 0xfff3dc, 1.0, 10, bot=True)
     LAY['chand'].append([r2(x), r2(z), r2(r)])
     LIGHTS.append(('point', (x, y - 1.1, z), 260.0 * r, (1.0, 0.85, 0.62)))
+
+
+A_CRYSTAL = 0.93   # ck_p_chand: a cut-glass drop (casinoInterior.ts sparkles it); 1.0 a lamp; 0.4 brass
+
+
+def crystal(m, cx, cy, cz, rw, rh, rot=0.0, n=4, col=0xf4f8ff, a=A_CRYSTAL, top=None):
+    """A cut drop: a bipyramid, n sides round the girdle, rw wide, rh above and below (top overrides the upper half)."""
+    up = rh if top is None else top
+    ring = [(cx + rw * cos(rot + 2 * pi * k / n), cy, cz + rw * sin(rot + 2 * pi * k / n)) for k in range(n)]
+    T, Bt = (cx, cy + up, cz), (cx, cy - rh, cz)
+    for k in range(n):
+        p, q = ring[k], ring[(k + 1) % n]
+        mx, mz = (p[0] + q[0]) / 2 - cx, (p[2] + q[2]) / 2 - cz
+        m.face([p, q, T], col, a, (mx, rw * rw / max(up, 1e-3), mz))
+        m.face([q, p, Bt], col, a, (mx, -rw * rw / max(rh, 1e-3), mz))
+
+
+def proto_chand():
+    """A crystal chandelier, r = 1, hanging from its origin (y down): a brass stem and crown, three tiers of hoops hung
+    with strands of cut drops, candle lamps round the lowest hoop, a cluster of crystal round a glowing core, a finial."""
+    m = Mesh()
+    rnd = random.Random(7)
+    cyl(m, 0, 0, 0.12, 0.42, 0.45, BRASS, A_BRASS, 12, top=False, bot=True)          # ceiling rose
+    cyl(m, 0, 0, 0.022, -0.9, 0.42, BRASS, A_BRASS, 6, top=False)                     # stem
+    cyl(m, 0, 0, 0.1, -0.95, -0.88, BRASS, A_BRASS, 10, bot=True)                    # crown
+    tiers = ((1.0, -1.25, 0.13), (0.7, -1.05, 0.12), (0.42, -0.86, 0.11))
+    for (rr, yy, step) in tiers:
+        cyl(m, 0, 0, rr, yy - 0.025, yy, BRASS, A_BRASS, 28, top=False)               # the hoop
+        cyl(m, 0, 0, rr - 0.012, yy - 0.025, yy, BRASS, A_BRASS, 28, top=False)
+        for k in range(3):                                                             # arms back to the stem
+            t = 2 * pi * (k + rr) / 3
+            m.beam((0, yy + 0.18, 0), (rr * sin(t), yy - 0.01, rr * cos(t)), 0.018, 0.018, BRASS, A_BRASS)
+        n = max(10, int(2 * pi * rr / step))
+        for k in range(n):
+            t = 2 * pi * (k + 0.5 * (rr < 0.5)) / n
+            px, pz = rr * sin(t), rr * cos(t)
+            long_ = 3 if k % 2 == 0 else 2
+            yc = yy - 0.05
+            for j in range(long_):
+                w = 0.022 if j < long_ - 1 else 0.032
+                crystal(m, px, yc - w, pz, w, w * (1.0 if j < long_ - 1 else 2.2), rot=rnd.random() * pi, n=4, top=w)
+                yc -= w * (2.0 if j < long_ - 1 else 3.2) + 0.012
+    # Swags: beads in a shallow loop between neighbouring strands on the outer hoop.
+    rr, yy = 1.0, -1.25
+    for k in range(12):
+        t0, t1 = 2 * pi * k / 12, 2 * pi * (k + 1) / 12
+        for j in range(1, 7):
+            u = j / 7
+            t = t0 + (t1 - t0) * u
+            sag = 0.16 * sin(pi * u)
+            crystal(m, rr * 1.01 * sin(t), yy - 0.03 - sag, rr * 1.01 * cos(t), 0.012, 0.012, rot=t, n=4)
+    # Candle lamps on the outer hoop: a white sleeve and a warm flame bulb (lamps, alpha 1).
+    for k in range(8):
+        t = 2 * pi * (k + 0.5) / 8
+        px, pz = 0.86 * sin(t), 0.86 * cos(t)
+        cyl(m, px, pz, 0.03, -1.25, -1.07, BRASS, A_BRASS, 8, top=True, bot=True, r1=0.045)
+        cyl(m, px, pz, 0.018, -1.07, -0.97, 0xfbf3e2, 1.0, 8, top=True)
+        crystal(m, px, -0.93, pz, 0.022, 0.03, rot=t, n=6, col=0xffd7a0, a=1.0, top=0.05)
+    # The core: a glowing column wrapped in a cluster of larger cut crystal, then a finial drop.
+    cyl(m, 0, 0, 0.05, -1.45, -0.95, 0xffe4b8, 1.0, 10, bot=True)
+    for k in range(18):
+        t = 2 * pi * k / 6 + (k // 6) * 0.5
+        yk = -1.0 - (k // 6) * 0.15
+        crystal(m, 0.1 * sin(t), yk, 0.1 * cos(t), 0.045, 0.07, rot=t, n=6)
+    crystal(m, 0, -1.55, 0, 0.07, 0.13, rot=0.3, n=8, top=0.06)
+    crystal(m, 0, -1.78, 0, 0.035, 0.075, rot=0.1, n=6)
+    return m
 
 
 BANK_NAMES = ['PENNY PALACE', 'LUCKY LINT', 'JACKPOT JUNCTION', 'TIN CAN TREASURE', 'WILD WALLET', 'DOUBLE DIME',
@@ -434,6 +492,37 @@ def poker(m, lit, x, z, h):
     pts = [fn(px, 0, pz) for (px, pz) in outline]
     solid(min(p[0] for p in pts), min(p[2] for p in pts), max(p[0] for p in pts), max(p[2] for p in pts), 0.95)
     LIGHTS.append(('point', fn(0, 2.6, 0), 70.0, (1.0, 0.9, 0.75)))
+    # A private game in progress: chips in front of each place, five cards on the board, the pot, a dealer button.
+    d = Mesh(); rnd = random.Random(52); T = 0.781
+    for k in range(8):
+        t = 2 * pi * (k + 0.5) / 8
+        bx, bz = 1.02 * sin(t), 0.52 * cos(t)
+        for j in range(1 + rnd.randrange(3)):
+            col = [0xc8202a, 0x23874a, 0x1c1c1c, 0x2050c0, 0xe8e4da][rnd.randrange(5)]
+            ox, oz = bx + 0.06 * j * cos(t), bz - 0.06 * j * sin(t)
+            hgt = 0.012 * (2 + rnd.randrange(6))
+            cyl(d, ox, oz, 0.02, T, T + hgt, col, A_PLAIN, 10)
+        for c in range(2):                                                   # her two cards, face down
+            cx_, cz_ = 0.78 * sin(t) + c * 0.05 * cos(t), 0.38 * cos(t) - c * 0.05 * sin(t)
+            d.box(cx_ - 0.03, cx_ + 0.03, T, T + 0.002, cz_ - 0.045, cz_ + 0.045, 0x9c1a1f, A_PLAIN)
+    for c in range(5):                                                       # the board
+        cx_ = -0.26 + c * 0.13
+        d.box(cx_ - 0.045, cx_ + 0.045, T, T + 0.002, -0.07, 0.07, 0xf6f1e4, A_PLAIN)
+        d.box(cx_ - 0.02, cx_ + 0.02, T + 0.002, T + 0.003, -0.03, 0.03, [0xc01820, 0x111111][c % 2], A_PLAIN)
+    for j in range(6):                                                       # the pot
+        cyl(d, 0.05 * cos(j * 1.1), 0.18 + 0.05 * sin(j * 1.1), 0.02, T, T + 0.012 * (2 + j % 4), [0xc8202a, 0x23874a, 0x1c1c1c][j % 3], A_PLAIN, 10)
+    cyl(d, -0.5, 0.25, 0.035, T, T + 0.01, 0xf8f8f8, A_PLAIN, 12)               # dealer button
+    d.box(0.95, 1.05, T, T + 0.13, -0.05, 0.05, 0x1a1a1a, A_PLAIN)            # placard stand
+    d.face([(0.88, T + 0.1, 0.051), (1.12, T + 0.1, 0.051), (1.12, T + 0.25, 0.051), (0.88, T + 0.25, 0.051)], BRASS, A_BRASS, (0, 0, 1))
+    text_into(d, 'PRIVATE GAME', 0.03, 0.22, lambda x, y, z: (1.0 + x, T + 0.19 + y, 0.053 + z * 0.1), 0x2a1a0a, 0x2a1a0a, A_PLAIN, 0.0, 1)
+    text_into(d, "HOLD'EM", 0.04, 0.2, lambda x, y, z: (1.0 + x, T + 0.14 + y, 0.053 + z * 0.1), 0x2a1a0a, 0x2a1a0a, A_PLAIN, 0.0, 1)
+    merge(m, d, fn)
+    chairs = LAY['props']['chair'][-8:]
+    dx, _, dz = fn(0, 0, -1.2)
+    LAY['folk'].append({'x': r2(dx), 'z': r2(dz), 'h': r2(h), 'pose': 'stand', 'role': 'dealer'})
+    for k in (1, 3, 6):
+        cx_, cz_, ch_ = chairs[k]
+        LAY['folk'].append({'x': cx_, 'z': cz_, 'h': ch_, 'pose': 'sit', 'y': 0.56, 'role': 'patron'})
 
 
 def big_wheel(m, lit, x, z, h):
@@ -566,6 +655,81 @@ def keno(m, lit):
     solid(kx0 - 0.15, zw - 0.1, kx1 + 0.15, zw, 4.0)
 
 
+POSTERS = {
+    'LIGHT CYCLES': (['............', '.g...g...g..', '....cccc....', '....c..c....', 'gggcc..cgggg', '...c...c....',
+                      '...c...cccc.', '.g.c.g...gc.', '...C......c.', '....ooooo.c.', '....o...o.C.', 'gggggo..oggg',
+                      '.....o..o...', '.....O..O...'],
+                     {'.': 0x05060c, 'g': 0x16305a, 'c': 0x2ee6ff, 'C': 0xd8fbff, 'o': 0xff8a1a, 'O': 0xffe0b0}, 0x05060c, 0x2ee6ff),
+    'BATTLESHIP': (['nnnnnnnnnnnn', 'nwnnnnnnwnnn', 'nnnnrnnnnnnn', 'nnnnnnnnnWnn', 'nnnsnnnnnnnn', 'nnsssnnnnnnn',
+                    'nnsssssssnnn', 'nssssssssssn', 'nwwwwwwwwwwn', 'nnnnwnnnnwnn', 'nnWnnnnnrnnn', 'nnnnnnnnnnnn'],
+                   {'n': 0x0e2a55, 'w': 0x2f63a8, 's': 0x9aa3ad, 'r': 0xe52b2b, 'W': 0xf2f2f2}, 0x0e2a55, 0xf2f2f2),
+    'CONNECT FOUR': (['bbbbbbbbb', 'bkkkkkkkb', 'bkkkykkkb', 'bkkkrykkb', 'bkkyrrkkb', 'bkyrryrkb', 'byrryyryb', 'bbbbbbbbb'],
+                     {'b': 0x1d4fc4, 'k': 0x0a0f1e, 'r': 0xe0262b, 'y': 0xffd21f}, 0xfff6dc, 0x1d4fc4),
+    "LIAR'S DICE": (['............', '.wwww..wwww.', '.wkww..wwkw.', '.wwww..wkww.', '.wwkw..wwww.', '.wwww..kwww.',
+                     '............', '...rrrrrr...', '..rrrrrrrr..', '..r.rr.rrr..', '...rrrrrr...', '............'],
+                    {'.': 0x2a0b3a, 'w': 0xf4f0e6, 'k': 0x111111, 'r': 0xb3141b}, 0x2a0b3a, 0xffcf3a),
+}
+
+
+def poster(m, title, ox, oy, oz, rx, rz, nx, nz, w=0.62, h=0.9):
+    """A pixel-art game poster on a wall: frame, a run-length image of vertex-coloured squares, the title under it.
+    (ox, oy, oz) is its bottom centre, (rx, rz) its right, (nx, nz) the way it faces."""
+    rows, pal, bg, tc = POSTERS[title]
+    P = lambda u, v, o: (ox + rx * u + nx * o, oy + v, oz + rz * u + nz * o)
+    m.face([P(-w / 2 - 0.02, -0.02, 0.004), P(w / 2 + 0.02, -0.02, 0.004), P(w / 2 + 0.02, h + 0.02, 0.004), P(-w / 2 - 0.02, h + 0.02, 0.004)], 0x111111, A_PLAIN, (nx, 0, nz))
+    m.face([P(-w / 2, 0, 0.008), P(w / 2, 0, 0.008), P(w / 2, h, 0.008), P(-w / 2, h, 0.008)], bg, A_PLAIN, (nx, 0, nz))
+    cols, nrows = len(rows[0]), len(rows)
+    side = min((w - 0.06) / cols, (h * 0.78 - 0.04) / nrows)
+    u0, v0 = -cols * side / 2, h - 0.03 - nrows * side
+    for j, row in enumerate(rows):
+        i = 0
+        while i < cols:
+            ch = row[i]; k = i
+            while k < cols and row[k] == ch: k += 1
+            if pal.get(ch, bg) != bg:
+                a_, b_ = u0 + i * side, u0 + k * side
+                y1 = v0 + (nrows - j) * side; y0 = y1 - side
+                m.face([P(a_, y0, 0.011), P(b_, y0, 0.011), P(b_, y1, 0.011), P(a_, y1, 0.011)], pal[ch], A_PLAIN, (nx, 0, nz))
+            i = k
+    text_into(m, title, 0.07, w * 0.86, lambda x, y, z: P(x, v0 * 0.5 + y, 0.013 + z), tc, tc, A_PLAIN, 0.0, 1)
+
+
+def tgr_clutter(m, lit, fn, k, rnd):
+    """What lives on a BBS regular's desk: mouse and mat, floppies, a mug, a manual or a pizza box, sticky notes,
+    an external modem on the tower with its LEDs, and the cables down the back."""
+    d, dl = Mesh(), Mesh()
+    T = 0.76
+    d.box(0.24, 0.5, T, T + 0.004, 0.16, 0.4, [0x1a1a2a, 0x3a1020, 0x10301a][k % 3], A_PLAIN)              # mouse mat
+    d.box(0.34, 0.4, T + 0.004, T + 0.03, 0.24, 0.33, 0xd8d0b8, A_PLAIN)                                      # mouse
+    for j in range(2 + k % 4):                                                                                 # floppies
+        c = [0x202020, 0x1d3f9a, 0xb01818, 0x2a7a3a, 0xe0c020][(j + k) % 5]
+        x = 0.5 + 0.004 * rnd.random(); zz = -0.3 + 0.006 * rnd.random()
+        d.box(x, x + 0.09, T + j * 0.0035, T + (j + 1) * 0.0035, zz, zz + 0.093, c, A_PLAIN)
+    mc = [0xf2efe6, 0x1f3a7a, 0xb8321e, 0x2a2a2a, 0xe0b020, 0x3a7a3a][k % 6]                                  # mug
+    cyl(d, 0.63, 0.05, 0.04, T, T + 0.1, mc, A_PLAIN, 10, bot=False)
+    cyl(d, 0.63, 0.05, 0.034, T + 0.085, T + 0.086, 0x2a160a, A_PLAIN, 10, sides=False)
+    d.box(0.67, 0.69, T + 0.03, T + 0.08, 0.04, 0.06, mc, A_PLAIN)
+    if k == 2:                                                                                                  # pizza night
+        d.box(0.2, 0.62, T, T + 0.045, -0.4, -0.02, 0xd8c8a0, A_PLAIN)
+        text_into(d, 'PIZZA', 0.05, 0.25, lambda x, y, z: (0.41 + x, T + 0.046 + z * 0.1, -0.21 - y), 0xb01818, 0xb01818, A_PLAIN, 0.0, 1)
+    elif k % 2 == 0:                                                                                            # a manual
+        d.box(0.26, 0.47, T, T + 0.03, -0.38, -0.1, [0x1d4fc4, 0xc0201c, 0xe8e0c8][k % 3], A_PLAIN)
+    else:                                                                                                       # a soda can
+        cyl(d, 0.36, -0.2, 0.033, T, T + 0.12, [0xc0201c, 0x1d4fc4, 0x2a9a3a][k % 3], A_PLAIN, 10)
+    for (x0, y0) in ((0.168, 1.04), (0.17, 0.98)):                                                              # sticky notes
+        d.box(x0, x0 + 0.045, y0, y0 + 0.045, 0.181, 0.183, [0xfff27a, 0xffb0d0][int(y0 * 100) % 2], A_PLAIN)
+    # The external modem on top of the tower, LEDs on its face.
+    d.box(-0.7, -0.48, 1.2, 1.235, -0.25, 0.1, 0x2c2c30, A_PLAIN)
+    for j in range(6):
+        dl.box(-0.68 + j * 0.03, -0.668 + j * 0.03, 1.212, 1.222, 0.1, 0.103, [0xff3030, 0x40ff40, 0xffb020][j % 3], 0.1)
+    # Cables: CRT to tower, tower down the back of the desk to the floor and off toward the wall.
+    d.beam((-0.05, 0.95, -0.3), (-0.55, 0.95, -0.36), 0.014, 0.014, 0x1a1a1a, A_PLAIN, ends=False)
+    d.beam((-0.6, 0.85, -0.36), (-0.6, 0.02, -0.44), 0.016, 0.016, 0x1a1a1a, A_PLAIN, ends=False)
+    d.beam((-0.6, 0.02, -0.44), (0.7, 0.02, -0.5), 0.02, 0.012, 0x1a1a1a, A_PLAIN, ends=False)
+    d.beam((0.0, 0.8, -0.32), (0.05, 0.02, -0.46), 0.014, 0.014, 0x2a2a2a, A_PLAIN, ends=False)
+    merge(m, d, fn); merge(lit, dl, fn)
+
+
 def telnet_room(m, lit, crts):
     T = TG
     x0, x1, z0, z1, ch = T['x0'], T['x1'], T['z0'], T['z1'], T['ceil']
@@ -601,9 +765,21 @@ def telnet_room(m, lit, crts):
     m.face([(x0, ch, z0 + 0.1), (x1 - 0.1, ch, z0 + 0.1), (x1 - 0.1, ch, z1), (x0, ch, z1)], 0xd8d4c8, A_TILE, (0, -1, 0))
     for tz in (36.5, 40.8):
         lit.face([(-24.4, ch - 0.01, tz - 0.3), (-19.0, ch - 0.01, tz - 0.3), (-19.0, ch - 0.01, tz + 0.3), (-24.4, ch - 0.01, tz + 0.3)][::-1], 0xe8f0ff, 1.0, (0, -1, 0))
-        LIGHTS.append(('area', (-21.7, ch - 0.05, tz), 70.0, (0.9, 0.95, 1.0)))
+        LIGHTS.append(('area', (-21.7, ch - 0.05, tz), 24.0, (0.85, 0.92, 1.0)))   # dim: the screens light this room
     # Six stations: three on the west wall facing east, three on the south wall facing north.
     stations = [(-27.6 + 0.45, zc, pi / 2) for zc in (36.0, 38.6, 41.2)] + [(xc, 43.6 - 0.45, pi) for xc in (-24.0, -21.4, -18.8)]
+    rnd_t = random.Random(24816)
+    # Posters over the desks (west wall, facing east; south wall, facing north), a cable tray along the floor.
+    for (title, zc) in (('LIGHT CYCLES', 37.3), ('BATTLESHIP', 39.9)):
+        poster(m, title, x0 + 0.04, F + 1.45, zc, 0, -1, 1, 0)
+    for (title, xc) in (('CONNECT FOUR', -25.3), ("LIAR'S DICE", -17.5)):
+        poster(m, title, xc, F + 1.45, z1 - 0.04, -1, 0, 0, -1)
+    m.box(x0 + 0.03, x0 + 0.1, F, F + 0.05, z0 + 1.0, z1 - 0.1, 0x2a2a2a, A_PLAIN)
+    m.box(x0 + 0.03, x1 - 0.6, F, F + 0.05, z1 - 0.1, z1 - 0.03, 0x2a2a2a, A_PLAIN)
+    # The sysop's notice by the door, on the east wall: paper, black type.
+    m.box(x1 - 0.105, x1 - 0.1, F + 1.35, F + 1.95, 36.0, 36.8, 0xf6f2e6, A_PLAIN)
+    for (t, yy, hh) in (('SYSOP SAYS:', 1.85, 0.07), ('NO FOOD NEAR', 1.7, 0.06), ('THE 486s', 1.6, 0.06), ('(the pizza is fine)', 1.47, 0.035)):
+        text_into(m, t, hh, 0.7, lambda x, y, z, yy=yy: (x1 - 0.107 - z * 0.1, F + yy + y, 36.4 + x), 0x111111, 0x111111, A_PLAIN, 0.0, 1)
     for k, (sx, sz, h) in enumerate(stations):
         fn = place(sx, sz, h)
         d = Mesh(); dl = Mesh()
@@ -635,7 +811,8 @@ def telnet_room(m, lit, crts):
         seat(f'tgr-{k + 1}', 'telnet', cx2, cz2, h + pi, [ex, 1.8, ez, tx, 1.15, tz], 'Telnet Game Room terminal')
         p = [fn(px, 0, pz) for (px, pz) in ((-0.75, -0.42), (0.75, -0.42), (0.75, 0.42), (-0.75, 0.42))]
         solid(min(q[0] for q in p), min(q[2] for q in p), max(q[0] for q in p), max(q[2] for q in p), 0.78)
-        LIGHTS.append(('point', fn(0, 0.98, 0.35), 3.0, (0.4, 1.0, 0.45)))
+        LIGHTS.append(('point', fn(0, 0.98, 0.35), 16.0, (0.4, 1.0, 0.45)))
+        tgr_clutter(m, lit, fn, k, rnd_t)
     # A regular at the last terminal.
     LAY['folk'].append({'x': LAY['props']['chair'][-1][0], 'z': LAY['props']['chair'][-1][1], 'h': LAY['props']['chair'][-1][2], 'pose': 'sit', 'y': 0.5, 'role': 'patron', 'seat': 'tgr-6'})
     # The modem stack on a little steel rack by the door, LEDs blinking.
@@ -656,7 +833,7 @@ def telnet_room(m, lit, crts):
     neon((d0 + d1) / 2, 3.3, z0 - 0.1, -1, 2.6)
     neon(-21.4, 2.3, z1 - 0.05, -1, 2.4)
     LIGHTS.append(('point', ((d0 + d1) / 2, 3.2, z0 - 0.5), 25.0, (0.4, 1.0, 0.6)))
-    LIGHTS.append(('point', (-21.4, 2.2, z1 - 0.6), 20.0, (1.0, 0.4, 0.8)))
+    LIGHTS.append(('point', (-21.4, 2.2, z1 - 0.6), 40.0, (1.0, 0.4, 0.8)))
     # The plaque by the door: brass, the address engraved.
     px0 = d1 + 0.35
     m.box(px0, px0 + 0.5, F + 1.35, F + 1.62, z0 - 0.13, z0 - 0.1, BRASS, A_BRASS)
@@ -756,7 +933,7 @@ def i_build():
     o = S['obs']
     o['ck_room'] = room.to_object('ck_room', coll)
     o['ck_lit'] = lit.to_object('ck_lit', coll)
-    protos = {'ck_p_slot': proto_slot(), 'ck_p_scr': proto_scr(), 'ck_p_slotlit': proto_slotlit(), 'ck_p_stool': proto_stool(), 'ck_p_chair': proto_chair()}
+    protos = {'ck_p_slot': proto_slot(), 'ck_p_scr': proto_scr(), 'ck_p_slotlit': proto_slotlit(), 'ck_p_stool': proto_stool(), 'ck_p_chair': proto_chair(), 'ck_p_chand': proto_chand()}
     for n, pm in protos.items(): o[n] = pm.to_object(n, coll)
     mesh_uv(o['ck_p_scr'], lambda v: ((v.x + 0.28) / 0.56, (v.z - 1.13) / 0.56))
     for k, cm in enumerate(crts):
@@ -814,6 +991,7 @@ def i_scene():
     for n in ('ck_room', 'ck_deco', 'ck_p_slot', 'ck_p_stool', 'ck_p_chair'): o[n].data.materials.append(dif)
     o['ck_lit'].data.materials.append(mat_emit('ck_glow', 6.0))
     o['ck_p_slotlit'].data.materials.append(mat_emit('ck_slotglow', 3.0))
+    o['ck_p_chand'].data.materials.append(mat_emit('ck_chand', 1.0))   # not placed for the bake: its point light stands in
     o['ck_p_scr'].data.materials.append(mat_emit('ck_scr', 1.6, (0.35, 0.3, 0.55)))
     for k in range(6): o[f'ck_crt_{k}'].data.materials.append(mat_emit('ck_crt', 0.8, (0.1, 0.6, 0.15)))
     o['ck_board'].data.materials.append(mat_emit('ck_bd', 0.8, (0.3, 0.35, 0.5)))
@@ -881,12 +1059,58 @@ def i_bake():
     out.filepath_raw = p; out.file_format = 'WEBP'; out.save(quality=88)
     LAY['lm'] = {'scale': round(scale, 5), 'p99': round(p99, 5), 'enc': 'sqrt'}
     S['out']['lm_kB'] = round(os.path.getsize(p) / 1000)
+    i_probe(scale)
+
+
+PROBE_W, PROBE_H, PROBE_Y = 256, 184, 1.0
+
+
+def i_probe(scale):
+    """The light the instanced props stand in: an up-facing sheet 1 m over the floor, baked like the room (same scale and
+    sqrt code) with the props themselves left out, so a stool or a slot cabinet gets the light of the place it stands
+    (the game reads it by world x, z: casino_kit_p.webp, layout `probe`)."""
+    if '--no-bake' in FLAGS: return
+    o = S['obs']; sc = bpy.context.scene; coll = sc.collection
+    x0, x1, z0, z1 = IN['x0'], IN['x1'], IN['z0'], IN['z1']
+    pm = Mesh(); y = F + PROBE_Y
+    pm.face([(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)], 0xffffff, 0.0, (0, 1, 0))
+    ob = pm.to_object('ck_probe', coll)
+    mesh_uv(ob, lambda v: ((v.x - x0) / (x1 - x0), ((-v.y) - z0) / (z1 - z0)))
+    ob.data.materials.append(mat_diffuse('ck_probe_m'))
+    img = bpy.data.images.new('ck_probe', PROBE_W, PROBE_H, alpha=False, float_buffer=True)
+    nt = ob.data.materials[0].node_tree
+    nd = nt.nodes.new('ShaderNodeTexImage'); nd.image = img
+    for x in nt.nodes: x.select = False
+    nd.select = True; nt.nodes.active = nd
+    hidden = []
+    for d in S.get('dupes', []):
+        if not d.hide_render: d.hide_render = True; hidden.append(d)
+    sc.cycles.samples = 256
+    bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active = ob
+    t0 = time.time()
+    bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=2, use_clear=True)
+    for d in hidden: d.hide_render = False
+    px = np.empty(PROBE_W * PROBE_H * 4, dtype=np.float32); img.pixels.foreach_get(px)
+    a = px.reshape(PROBE_H, PROBE_W, 4)[:, :, :3] * scale
+    # Texels that fell inside a bank's end cap or a pillar read black: lift them toward their brightest neighbour.
+    pad = np.pad(a, ((1, 1), (1, 1), (0, 0)), mode='edge')
+    mx = np.max(np.stack([pad[dy:dy + PROBE_H, dx:dx + PROBE_W] for dy in range(3) for dx in range(3)]), axis=0)
+    a = np.maximum(a, mx * 0.8)
+    out = np.ones((PROBE_H, PROBE_W, 4), dtype=np.float32)
+    out[:, :, :3] = np.sqrt(np.clip(a, 0, 1))
+    im2 = bpy.data.images.new('casino_kit_p', PROBE_W, PROBE_H, alpha=False)
+    im2.pixels.foreach_set(out.reshape(-1))
+    p = os.path.join(OUT, 'casino_kit_p.webp')
+    im2.filepath_raw = p; im2.file_format = 'WEBP'; im2.save(quality=90)
+    LAY['probe'] = {'x0': x0, 'x1': x1, 'z0': z0, 'z1': z1, 'y': PROBE_Y}
+    S['out']['probe'] = {'s': round(time.time() - t0, 1), 'kB': round(os.path.getsize(p) / 1000)}
+    bpy.data.objects.remove(ob)
 
 
 def i_export():
     o = S['obs']
     for d in S.get('dupes', []): d.hide_set(True)
-    names = ['ck_room', 'ck_deco', 'ck_lit', 'ck_p_slot', 'ck_p_scr', 'ck_p_slotlit', 'ck_p_stool', 'ck_p_chair', 'ck_board'] + [f'ck_crt_{k}' for k in range(6)]
+    names = ['ck_room', 'ck_deco', 'ck_lit', 'ck_p_slot', 'ck_p_scr', 'ck_p_slotlit', 'ck_p_stool', 'ck_p_chair', 'ck_p_chand', 'ck_board'] + [f'ck_crt_{k}' for k in range(6)]
     S['out']['kit_kB'] = export([o[n] for n in names], os.path.join(OUT, 'casino_kit.glb'))
     lay = dict(LAY); lay.pop('cans', None)
     lay['interior'] = IN; lay['telnet'] = TG; lay['ceil'] = CEIL; lay['beam'] = BEAM_Y

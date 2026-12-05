@@ -2,7 +2,7 @@
 import '../../ui/casinoGames.css';
 import type { CasinoCtx, CasinoGame } from '../casinoFloor';
 import { HAND_NAME, PAY_ORDER, RANK_TEXT, SUIT_TEXT, evaluate, payout, shuffled, type PokerCard, type PokerHand } from './videoPokerMath';
-import { $, esc, Timers } from './common';
+import { $, cardFace, esc, Timers } from './common';
 
 const COIN_VALUES = [1, 5, 25, 100];
 
@@ -107,7 +107,7 @@ class VideoPoker implements CasinoGame {
     const red = c && (c.s === 1 || c.s === 2);
     const cls = `vp-card${red ? ' red' : ''}${!c ? ' back' : ''}${this.held[i] && this.phase === 'hold' ? ' held' : ''}${this.fresh[i] ? ' new' : ''}`;
     const style = this.fresh[i] ? ` style="--d:${(i * 0.06).toFixed(2)}s"` : '';
-    return c ? `<button class="${cls}" data-a="hold" data-v="${i}"${style} aria-label="Card ${i + 1}: ${RANK_TEXT[c.r]} of ${['spades', 'hearts', 'diamonds', 'clubs'][c.s]}"><span class="r">${RANK_TEXT[c.r]}</span><span class="s">${SUIT_TEXT[c.s]}</span></button>` : `<button class="${cls}" disabled aria-label="Face down card"></button>`;
+    return c ? `<button class="${cls}" data-a="hold" data-v="${i}"${style} aria-label="Card ${i + 1}: ${RANK_TEXT[c.r]} of ${['spades', 'hearts', 'diamonds', 'clubs'][c.s]}">${cardFace(RANK_TEXT[c.r], SUIT_TEXT[c.s])}</button>` : `<button class="${cls}" disabled aria-label="Face down card"></button>`;
   }
 
   private draw(): void {

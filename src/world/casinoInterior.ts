@@ -19,6 +19,7 @@ import type { Game } from '../core/game';
 import type { Person } from '../core/api';
 import { assets } from '../core/assets';
 import { loadTexture } from './mainStreetAssets';
+import { nightBloom } from '../core/post';
 import { CS } from './casinoSite';
 import LAYOUT from './casinoLayout.json';
 
@@ -35,12 +36,20 @@ interface Layout {
   board: { x0: number; x1: number; y0: number; y1: number; z: number };
   chand: number[][];
   lm: { scale?: number };
+  /** The baked light 1 m over the floor (casino_kit_p.webp), read by world x, z for the instanced props and small pieces. */
+  probe?: { x0: number; x1: number; z0: number; z1: number; y: number };
   interior: { x0: number; x1: number; z0: number; z1: number };
   telnet: { x0: number; x1: number; z0: number; z1: number; ceil: number };
+  beam: number;
 }
 export const CASINO_LAYOUT = LAYOUT as unknown as Layout;
 
-const U = { uTime: { value: 0 }, uLm: { value: null as THREE.Texture | null }, uCarpet: { value: null as THREE.Texture | null }, uExpo: { value: 1.9 } };
+const U = {
+  uTime: { value: 0 }, uLm: { value: null as THREE.Texture | null }, uCarpet: { value: null as THREE.Texture | null }, uExpo: { value: 1.9 },
+  uProbe: { value: null as THREE.Texture | null },
+  /** x0, z0, 1/width, 1/depth of the probe sheet, world frame. */
+  uProbeBox: { value: new THREE.Vector4(0, 0, 1, 1) },
+};
 const F = CS.FLOOR;
 const SHOW_NEAR = 90, FAR_IN = 200, FAR_DEEP = 200;
 
@@ -151,21 +160,24 @@ function screensTex(): THREE.CanvasTexture {
 
 /** The TGR-BIOS style boot screen we compose ourselves: green on black, an 80-column feel (static until unit 5b). */
 export function tgrBootTex(): THREE.CanvasTexture {
+  // Big enough to read from the doorway (2-3 m): a few large lines, not a screenful of small ones.
   return canvasTex(512, 384, (c) => {
-    c.fillStyle = '#020602'; c.fillRect(0, 0, 512, 384);
-    const lines = [
-      'TGR-BIOS (C) 1994  Telnet Game Room v2.4', '', 'CPU : 486DX2-66   Memory Test : 8192K OK',
-      'Modem: 14400 bps on COM2 ........ READY', 'Video: VGA 80x25 text ............ OK', '',
-      'Dialing brosil.io port 24816 ...', 'CONNECT 14400', '', ' _______   ____   ____',
-      '|__   __| / ___| |  _ \\', '   | |   | |  _  | |_) |', '   | |   | |_| | |  _ <', '   |_|    \\____| |_| \\_\\',
-      '', 'Battleship  Connect Four  Artillery', "Liar's Dice  Doodle  Typing Race", 'Light Cycles   Slots Jackpot', '',
-      'Enter your handle: _',
-    ];
-    c.font = 'bold 17px "IBM Plex Mono", Consolas, monospace'; c.textBaseline = 'top';
-    lines.forEach((l, i) => { c.fillStyle = i === 0 || i >= 9 && i <= 13 ? '#7dff7a' : '#3ccf4a'; c.fillText(l, 14, 8 + i * 18.4); });
-    // Scan lines and a soft glow toward the middle of the tube.
-    c.fillStyle = 'rgba(0,0,0,0.28)'; for (let y = 0; y < 384; y += 3) c.fillRect(0, y, 512, 1);
-    const g = c.createRadialGradient(256, 192, 40, 256, 192, 330); g.addColorStop(0, 'rgba(60,255,90,0.08)'); g.addColorStop(1, 'rgba(0,0,0,0.55)');
+    c.fillStyle = '#020803'; c.fillRect(0, 0, 512, 384);
+    const mono = '"IBM Plex Mono", Consolas, monospace';
+    c.textBaseline = 'top';
+    c.strokeStyle = '#2fbf44'; c.lineWidth = 3; c.strokeRect(10, 10, 492, 364); c.strokeRect(17, 17, 478, 350);
+    c.fillStyle = '#3ccf4a'; c.font = `bold 20px ${mono}`; c.fillText('TGR-BIOS v2.4   486DX2-66   8192K OK', 30, 28);
+    c.shadowColor = '#46ff6e'; c.shadowBlur = 14;
+    c.fillStyle = '#8dff86'; c.font = `bold 74px ${mono}`; c.fillText('TELNET', 30, 62);
+    c.fillStyle = '#ff6ad5'; c.font = `bold 50px ${mono}`; c.fillText('GAME ROOM', 30, 140);
+    c.shadowBlur = 8;
+    c.fillStyle = '#7dff7a'; c.font = `bold 32px ${mono}`; c.fillText('brosil.io:24816', 30, 206);
+    c.fillStyle = '#3ccf4a'; c.font = `bold 28px ${mono}`; c.fillText('CONNECT 14400', 30, 250);
+    c.fillStyle = '#ffcf4a'; c.font = `bold 32px ${mono}`; c.fillText('> SIT TO PLAY_', 30, 304);
+    c.shadowBlur = 0;
+    // Scan lines and the tube's darker corners.
+    c.fillStyle = 'rgba(0,0,0,0.22)'; for (let y = 0; y < 384; y += 3) c.fillRect(0, y, 512, 1);
+    const g = c.createRadialGradient(256, 192, 60, 256, 192, 340); g.addColorStop(0, 'rgba(60,255,90,0.07)'); g.addColorStop(1, 'rgba(0,0,0,0.6)');
     c.fillStyle = g; c.fillRect(0, 0, 512, 384);
   });
 }
@@ -224,9 +236,14 @@ function roomMaterial(): THREE.MeshBasicMaterial {
           float grid = step(0.97, max(t.x, t.y));
           diffuseColor.rgb *= (0.92 + 0.1 * ckH(floor(vCkP.xz * 40.0))) * (1.0 - 0.25 * grid);
         } else if (code == 8.0) {
-          vec2 t = fract(vCkP.xz / 0.5);
-          float k = ckH(floor(vCkP.xz / 0.5));
-          diffuseColor.rgb *= 0.85 + 0.2 * k + 0.1 * ckN(vCkP.xz * 50.0) - 0.15 * step(0.97, max(t.x, t.y));
+          // Office carpet tiles laid quarter-turned: the pile's ribs run one way, then the other; flecks of colour.
+          vec2 cell = floor(vCkP.xz / 0.5), t = fract(vCkP.xz / 0.5);
+          float k = ckH(cell);
+          float turn = mod(cell.x + cell.y, 2.0);
+          float rib = 0.5 + 0.5 * sin((turn > 0.5 ? vCkP.x : vCkP.z) * 260.0);
+          float fl = ckH(floor(vCkP.xz * 95.0));
+          vec3 fleck = fl > 0.94 ? vec3(0.35, 0.75, 0.8) : fl > 0.9 ? vec3(0.9, 0.45, 0.35) : vec3(1.0);
+          diffuseColor.rgb *= (0.86 + 0.1 * k + 0.08 * rib + 0.08 * ckN(vCkP.xz * 40.0) - 0.22 * step(0.975, max(t.x, t.y))) * mix(vec3(1.0), fleck, 0.6);
         } else if (code == 9.0) {
           diffuseColor.rgb *= 0.85 + 0.3 * ckN(vCkP.xz * 6.0); spec = 0.35;
         }
@@ -249,26 +266,30 @@ function roomMaterial(): THREE.MeshBasicMaterial {
 function propMaterial(): THREE.MeshBasicMaterial {
   const m = new THREE.MeshBasicMaterial({ vertexColors: true });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uExpo = U.uExpo;
+    sh.uniforms.uExpo = U.uExpo; sh.uniforms.uProbe = U.uProbe; sh.uniforms.uProbeBox = U.uProbeBox;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCkN;\nvarying vec3 vCkV;\nvarying float vCkY;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCkN;\nvarying vec3 vCkV;\nvarying float vCkY;\nvarying vec2 vCkXZ;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         mat4 ckM = modelMatrix;
         #ifdef USE_INSTANCING
         ckM = modelMatrix * instanceMatrix;
         #endif
         vec4 ckW = ckM * vec4(transformed, 1.0);
-        vCkN = normalize(mat3(ckM) * normal); vCkV = cameraPosition - ckW.xyz; vCkY = transformed.y;`);
+        vCkN = normalize(mat3(ckM) * normal); vCkV = cameraPosition - ckW.xyz; vCkY = ckW.y - ${F.toFixed(3)}; vCkXZ = ckW.xz;`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uExpo;\nvarying vec3 vCkN;\nvarying vec3 vCkV;\nvarying float vCkY;')
+      .replace('#include <common>', '#include <common>\nuniform float uExpo;\nuniform sampler2D uProbe;\nuniform vec4 uProbeBox;\nvarying vec3 vCkN;\nvarying vec3 vCkV;\nvarying float vCkY;\nvarying vec2 vCkXZ;')
       .replace('vec3 outgoingLight = reflectedLight.indirectDiffuse;', `float code = 0.0;
         #ifdef USE_COLOR_ALPHA
         code = floor(vColor.a * 10.0 + 0.5);
         #endif
         vec3 n = normalize(vCkN);
-        float occ = mix(0.55, 1.0, smoothstep(0.0, 0.9, vCkY));
-        vec3 light = vec3(1.0, 0.9, 0.78) * (0.2 + 0.55 * max(n.y, 0.0)) + vec3(0.55, 0.25, 0.22) * 0.25 * max(-n.y, 0.0) + vec3(0.95, 0.85, 0.75) * 0.32 * (1.0 - abs(n.y));
-        light *= occ * uExpo * 0.62;
+        // The bake's light where this piece stands (the probe sheet 1 m up, props left out), shaped by which way the
+        // face looks: full from above, about half on the sides, the carpet's red bounce from below; darker near the floor.
+        vec3 pr = texture2D(uProbe, (vCkXZ - uProbeBox.xy) * uProbeBox.zw).rgb;
+        vec3 here = pr * pr * uExpo;
+        float occ = mix(0.5, 1.0, smoothstep(0.0, 0.9, vCkY));
+        vec3 light = here * (0.3 + 0.62 * max(n.y, 0.0) + 0.42 * (1.0 - abs(n.y))) + here * vec3(0.55, 0.28, 0.24) * 0.35 * max(-n.y, 0.0) + 0.02;
+        light *= occ;
         vec3 outgoingLight = diffuseColor.rgb * light;
         if (code == 4.0 || code == 6.0) {
           float fr = pow(1.0 - max(dot(normalize(vCkV), n), 0.0), 2.5);
@@ -312,6 +333,51 @@ function litMaterial(instanced = false): THREE.MeshBasicMaterial {
   return m;
 }
 
+/** The crystal chandeliers (ck_p_chand, instanced): code from the vertex alpha. 0.93 cut crystal: dim glass that flashes
+ * where its facet mirrors one of three lamps toward the eye (so the sparkle moves as you walk), a slow twinkle, a touch of
+ * rainbow; 0.4 brass; 1.0 a lamp (the candles and the core). Not tone mapped, so the glints catch the bloom. */
+function crystalMaterial(): THREE.MeshBasicMaterial {
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = U.uTime;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCkP;\nvarying vec3 vCkN;\nvarying vec3 vCkL;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        mat4 ckM = modelMatrix;
+        #ifdef USE_INSTANCING
+        ckM = modelMatrix * instanceMatrix;
+        #endif
+        vCkP = (ckM * vec4(transformed, 1.0)).xyz; vCkN = normalize(mat3(ckM) * normal); vCkL = transformed;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uTime; varying vec3 vCkP; varying vec3 vCkN; varying vec3 vCkL;
+        float ckH(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float a = vColor.a;
+        vec3 V = normalize(cameraPosition - vCkP);
+        vec3 N = normalize(vCkN); if (dot(N, V) < 0.0) N = -N;
+        vec3 R = reflect(-V, N);
+        if (a > 0.88 && a < 0.97) {
+          float h = ckH(floor(vCkL * 37.0));
+          float g = pow(max(dot(R, normalize(vec3(0.35, 0.9, 0.25))), 0.0), 48.0)
+                  + pow(max(dot(R, normalize(vec3(-0.7, 0.35, -0.4))), 0.0), 64.0)
+                  + pow(max(dot(R, normalize(vec3(0.2, -0.2, 0.95))), 0.0), 64.0);
+          float tw = step(0.975, fract(uTime * 0.45 + h * 23.0)) * (0.6 + h);
+          float fr = pow(1.0 - abs(dot(V, N)), 2.0);
+          vec3 rb = 0.55 + 0.45 * cos(6.2831 * (h + dot(R, vec3(0.7)) + vec3(0.0, 0.33, 0.67)));
+          vec3 core = vec3(1.0, 0.8, 0.52) * (0.22 + 0.5 * smoothstep(0.6, 0.05, length(vCkL.xz)));
+          diffuseColor.rgb = diffuseColor.rgb * (0.16 + 0.42 * fr) + core + (g * 3.2 + tw * 2.4) * mix(vec3(1.0), rb, 0.55);
+        } else if (a > 0.3 && a < 0.5) {
+          float s = pow(max(dot(R, vec3(0.0, -1.0, 0.0)), 0.0), 3.0) * 0.6 + pow(max(dot(R, normalize(vec3(0.3, 0.8, 0.3))), 0.0), 16.0) * 1.4;
+          diffuseColor.rgb *= 0.35 + s + 0.25 * (1.0 - abs(N.y));
+        } else {
+          diffuseColor.rgb *= 1.55 + 0.08 * sin(uTime * 7.0 + ckH(floor(vCkP * 3.0)) * 40.0);
+        }
+        diffuseColor.a = 1.0;`);
+  };
+  m.customProgramCacheKey = () => 'casino-crystal';
+  return m;
+}
+
 /** The one interior (made with the casino block), for unit 5's board; null until the block is built. */
 export let casinoInteriorRef: CasinoInterior | null = null;
 
@@ -334,6 +400,7 @@ export class CasinoInterior {
   private culled = 0;
   private farWas = 0;
   private bootTex: THREE.CanvasTexture | null = null;
+  private bloomOff = false;
 
   constructor(private game: Game, parent: THREE.Object3D) {
     this.group.name = 'casino-interior';
@@ -364,6 +431,9 @@ export class CasinoInterior {
     const near = Math.hypot(x, z - 20) < SHOW_NEAR;
     if (near && this.state === 'idle') { this.state = 'loading'; void this.load(); }
     this.inside = x > I.x0 - 0.3 && x < I.x1 + 0.3 && z > I.z0 - 0.2 && z < I.z1 + 0.3 && cam.y < 6;
+    // The night's low bloom bar is for streets: in here the lamps and the crystal would flood the picture white.
+    const deep = this.inside && z > I.z0 + 1.5 && this.state === 'done';
+    if (deep !== this.bloomOff) { nightBloom.scale = deep ? 0 : 1; this.bloomOff = deep; }
     // In the vestibule or out on the drive in line with the doorway, the floor shows through the glass.
     const front = z <= I.z0 && z > -40 && Math.abs(x) < 4 + (I.z0 - z) * 0.9 && cam.y < 12;
     const show = this.state === 'done' && (this.inside || front);
@@ -415,7 +485,8 @@ export class CasinoInterior {
   }
 
   private async load(): Promise<void> {
-    const [buf, lm] = await Promise.all([assets.bytes('models/casino_kit.glb'), loadTexture('models/casino_kit_l.webp', false, false)]);
+    const [buf, lm, probe] = await Promise.all([assets.bytes('models/casino_kit.glb'), loadTexture('models/casino_kit_l.webp', false, false),
+      CASINO_LAYOUT.probe ? loadTexture('models/casino_kit_p.webp', true, false) : Promise.resolve(null)]);
     if (!buf || buf.byteLength < 20 || new DataView(buf).getUint32(0, true) !== 0x46546c67) { this.state = 'idle'; return; }
     const gltf = await new GLTFLoader().parseAsync(buf, '');
     const geo = new Map<string, THREE.BufferGeometry>();
@@ -423,12 +494,20 @@ export class CasinoInterior {
     if (lm) { lm.wrapS = lm.wrapT = THREE.ClampToEdgeWrapping; lm.colorSpace = THREE.NoColorSpace; lm.needsUpdate = true; }
     U.uLm.value = lm ?? canvasTex(4, 4, (c) => { c.fillStyle = '#9a9a9a'; c.fillRect(0, 0, 4, 4); });
     U.uCarpet.value = carpetTex();
+    const P = CASINO_LAYOUT.probe;
+    if (probe && P) {
+      probe.wrapS = probe.wrapT = THREE.ClampToEdgeWrapping; probe.colorSpace = THREE.NoColorSpace; probe.needsUpdate = true;
+      U.uProbe.value = probe;
+      U.uProbeBox.value.set(CS.CX + P.x0, CS.CZ + P.z0, 1 / (P.x1 - P.x0), 1 / (P.z1 - P.z0));
+    } else U.uProbe.value = canvasTex(4, 4, (c) => { c.fillStyle = '#b4aa9c'; c.fillRect(0, 0, 4, 4); });
     const at = (o: THREE.Object3D) => { o.position.set(CS.CX, 0, CS.CZ); o.updateMatrix(); o.matrixAutoUpdate = false; this.group.add(o); return o; };
     const room = geo.get('ck_room');
     if (room) {
       const uv = room.getAttribute('uv');
       if (uv) { room.setAttribute('lmuv', uv); room.deleteAttribute('uv'); }
       const mesh = new THREE.Mesh(room, roomMaterial()); mesh.name = 'casino-room'; at(mesh);
+      // Other places put the scale back to 1 in their own updates; this runs after all of them, as the frame draws.
+      mesh.onBeforeRender = () => { if (this.bloomOff) nightBloom.scale = 0; };
     }
     const deco = geo.get('ck_deco');
     const prop = propMaterial();
@@ -452,6 +531,16 @@ export class CasinoInterior {
     inst('ck_p_slot', prop, L.slot);
     inst('ck_p_stool', prop, L.stool);
     inst('ck_p_chair', prop, L.chair);
+    // The crystal chandeliers: one instanced draw, hung from the beams, each at its own size.
+    const chG = geo.get('ck_p_chand');
+    if (chG && CASINO_LAYOUT.chand.length) {
+      const ch = CASINO_LAYOUT.chand;
+      const im = new THREE.InstancedMesh(chG, crystalMaterial(), ch.length);
+      const sc = new THREE.Vector3();
+      ch.forEach((c, i) => { q.setFromAxisAngle(up, i * 0.7); m4.compose(pos.set(CS.CX + c[0], CASINO_LAYOUT.beam - 0.15, CS.CZ + c[1]), q, sc.setScalar(c[2])); im.setMatrixAt(i, m4); });
+      im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.name = 'casino-chandeliers';
+      this.group.add(im);
+    }
     const tint = new THREE.Color();
     const sl = inst('ck_p_slotlit', litMaterial(true), L.slot, (im, i, it) => im.setColorAt(i, tint.setHex(it[4] ?? 0xffffff).convertSRGBToLinear()));
     if (sl?.instanceColor) sl.instanceColor.needsUpdate = true;

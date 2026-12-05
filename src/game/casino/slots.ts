@@ -43,7 +43,8 @@ class Slots implements CasinoGame {
     for (let r = 0; r < m.reels; r++) { const s = m.strips[r], p = Math.floor(rng() * s.length); this.grid.push([s[p], s[(p + 1) % s.length], s[(p + 2) % s.length]]); }
     panel.innerHTML = `<div class="cg sl" style="--reels:${m.reels};--bg:${m.theme.bg};--fg:${m.theme.fg};--accent:${m.theme.accent}">
       <div class="sl-top"><div><b>${esc(m.title)}</b><small>${esc(m.tag)}</small></div><button class="cg-btn alt" data-a="pt">Pay table</button></div>
-      <div class="sl-machine">
+      <div class="sl-machine sl-${m.id}">
+        <div class="sl-topper"><span class="sl-bulbs"></span><b>${esc(ctx.seat.title.replace(/\s*#\d+$/, ''))}</b><small>${esc(m.title)}</small><span class="sl-bulbs dn"></span></div>
         <div class="sl-free" data-r="free" hidden></div>
         <div class="sl-win" data-r="win">&nbsp;</div>
         <div class="sl-frame" data-r="frame"><div style="display:flex" data-r="reels"></div>
@@ -176,10 +177,15 @@ class Slots implements CasinoGame {
       const ms = 650 + r * 260;
       longest = Math.max(longest, ms);
       strip.style.transition = `transform ${ms}ms cubic-bezier(.22,.7,.28,1)`; strip.style.transform = 'translateY(0)';
+      // Motion blur while it runs, then a little thunk as each reel lands.
+      const reel = strip.parentElement as HTMLElement;
+      reel.classList.remove('stop'); reel.classList.add('spin');
+      this.t.after(ms - 140, () => { reel.classList.remove('spin'); reel.classList.add('stop'); });
     });
     let done = false;
     const finish = () => {
       if (done) return; done = true; this.skip = null;
+      this.strips.forEach((st) => st.parentElement?.classList.remove('spin'));
       this.strips.forEach((strip, r) => this.fillStrip(strip, this.grid[r]));
       this.showWins(sp, i);
       const wait = sp.wins.length || sp.scatterPay ? 1900 : 450;
