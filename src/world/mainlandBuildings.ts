@@ -35,7 +35,7 @@ import { FASCIA_OUT, MS_XE, MS_XW, MainStreet } from './mainStreetAssets';
 import { LACKWOOL, RIVER_ON, Riverfront } from './riverfrontAssets';
 import { PardonsStore } from './pardonsStore';
 import { CIVIC, civic, makeCivic } from './civicAssets';
-import { civicHero, heroFit, makeCivicHero } from './civicHero';
+import { civicHero, heroFit, heroSolids, makeCivicHero, type HeroSpec } from './civicHero';
 import { BY_KIND, DESIGN, HOUSES_ON, houses, makeHouses, type Kind } from './houseAssets';
 
 const CELL = MWALL.cell, ROW = MWALL.rows, RED = MWALL.redBrick;
@@ -1561,7 +1561,7 @@ class Builder {
       const floorsOf = (def: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, hm > 0 ? Math.round(hm / FH) : def));
       const hex = t === 6 ? MWALL.redBrick : rng.pick(BRICKS), seed = rng.int(0, 31);
       let top = y + 4.8, HS = 4.35, fl = 1;
-      let roofHex = rng.pick(ROOF), gabled = false;
+      let roofHex = rng.pick(ROOF), gabled = false, solidO: Ori = o, hero: HeroSpec | null = null;
       // The walls below the floor line hide the slope.
       const under = (): void => { for (const f of fr) k.band(f, 0, f.len, base, y, 0x9c978c, ROW.granite, base, 0.9); };
       if (t === 2 || t === 3 || t === 1) {
@@ -1643,13 +1643,14 @@ class Builder {
         }
       } else if (t === 7) {
         if (civicHero) {
-          // A Blender hero church (civicHero.ts) stands here; the collision box below is the footprint's, as before.
-          civicHero.add(heroFit(7, o.cx, o.cz, o.h, w, d, y));
+          // A Blender hero church (civicHero.ts) stands here; the collision is the model's plan, not the footprint's (its scale is
+          // clamped, so on a big footprint it stood in the middle of an invisible wall up to 10 m wide: ghost walls, Dec 5).
+          const hs = heroFit(7, o.cx, o.cz, o.h, w, d, y); civicHero.add(hs); solidO = { ...o, w: hs.pw, d: hs.pd }; hero = hs;
           top = y + Math.min(8.6, Math.max(5.8, hm > 0 ? hm * 0.45 : 6.6)); HS = top - y; gabled = true;
         } else { top = this.oChurch(o, fr, y, hm, rng, roofHex, lean); HS = top - y; gabled = true; }
       } else if (t >= 8) {
         if (civicHero) {
-          civicHero.add(heroFit(8, o.cx, o.cz, o.h, w, d, y));
+          const hs = heroFit(8, o.cx, o.cz, o.h, w, d, y); civicHero.add(hs); solidO = { ...o, w: hs.pw, d: hs.pd }; hero = hs;
           top = y + 0.9 + Math.max(2, Math.min(3, hm > 0 ? Math.round(hm / 4) : 2)) * 4 + 0.8; HS = top - y; gabled = true;
         } else { top = this.oSchool(o, fr, y, hm, rng, lean); HS = top - y; }
       } else if (t === 4) {
@@ -1730,7 +1731,9 @@ class Builder {
         }
       }
       if (!gabled) k.hq(k.F, fr[0], 0, fr[0].len, -d, 0, top, true, roofHex);
-      this.osolid(o, top, base - 0.6);
+      const plan = hero ? heroSolids(hero) : null;
+      if (plan) for (const cs of plan) obbSlices(cs, (x0, z0, x1, z1) => k.solid({ x0, z0, x1, z1 }, top, base - 0.6));
+      else this.osolid(solidO, top, base - 0.6);
       // The front wall the businesses hang their signs on.
       lot.wall = { x: fr[0].ox + fr[0].tx * w / 2, z: fr[0].oz + fr[0].tz * w / 2, nx: fr[0].nx, nz: fr[0].nz };
     }
@@ -1876,7 +1879,10 @@ class Builder {
       k.ramp(k.F, B, b - 0.9, L1, a + 0.9, L2, 1, 2, wd); k.fbox(B, a, a + 0.9, 0, 2, L2 - 0.12, L2, wd, 7);
       for (const s of [a + 0.06, b - 0.06]) k.fbox(B, s - 0.06, s + 0.06, 1.88, 2, y, L2 + 1, wd, 4);
       k.piece(B, b - 0.95, 0.9, L1, 2.05, 0.03, ROW.door, MWALL.doors.panel + 8, 0xd8d2c4); k.piece(B, a + 0.05, 0.9, L2, 2.05, 0.03, ROW.door, MWALL.doors.panel + 16, 0xd8d2c4);
-      k.solid(frect(B, a, b, 0, 2), L2, y - 1);
+      // Solid where the flights are and at the two posts; the ends under the landings are open (they were one block,
+      // an invisible wall a metre past the stairs at either end).
+      k.solid(frect(B, a + 0.9, b - 0.9, 0, 2), L2, y - 1);
+      for (const s of [a + 0.06, b - 0.06]) k.solid(frect(B, s - 0.08, s + 0.08, 1.84, 2), L2 + 1, y - 1);
     }
   }
 

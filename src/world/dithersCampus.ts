@@ -14,6 +14,7 @@ import type { CityMaterials } from './materials';
 import { groundAt, streetSurface } from './plan';
 import { TILE_M } from './textures';
 import { pondNear } from './dithersPond';
+import { obbSlices } from './obbSlices';
 import { loadHeroes, setHeroNight, type HeroSpec } from './dithersHero';
 import { buildCampusProps } from './dithersProps';
 import { CAMPUS_BUILDINGS, CAMPUS_DRIVES, CAMPUS_FIELDS, CAMPUS_LOTS, CAMPUS_PATHS, CAMPUS_TRACK } from './dithersPlan';
@@ -377,12 +378,11 @@ function collide(game: Game, r: R5, top: number, base: number): void {
   const a = ((r.a % Math.PI) + Math.PI) % Math.PI, q = Math.min(a, Math.abs(Math.PI - a), Math.abs(a - Math.PI / 2));
   const c = Math.abs(Math.cos(r.a)), s = Math.abs(Math.sin(r.a));
   if (q < 0.1) { const hx = (r.w * c + r.d * s) / 2, hz = (r.w * s + r.d * c) / 2; game.col.addBox(r.cx - hx, r.cz - hz, r.cx + hx, r.cz + hz, top, base); return; }
-  const long = r.w >= r.d, L = long ? r.w : r.d, Sd = long ? r.d : r.w, n = Math.max(2, Math.ceil(L / Math.max(2, Sd * 0.6))), seg = L / n;
-  for (let i = 0; i < n; i++) {
-    const t = -L / 2 + seg * (i + 0.5), [x, z] = long ? rot(r, t, 0) : rot(r, 0, t);
-    const hx = (seg * (long ? c : s) + Sd * (long ? s : c)) / 2, hz = (seg * (long ? s : c) + Sd * (long ? c : s)) / 2;
-    game.col.addBox(x - hx, z - hz, x + hx, z + hz, top, base);
-  }
+  // Turned: axis slices that fit inside the footprint (obbSlices.ts). It was each segment's bounding box, which stuck out
+  // past the walls by metres at a steep angle (invisible walls round the turned halls, Dec 5).
+  const cs: number[] = [];
+  for (const [lx, lz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) cs.push(...rot(r, lx * r.w / 2, lz * r.d / 2));
+  obbSlices(cs, (x0, z0, x1, z1) => game.col.addBox(x0, z0, x1, z1, top, base));
 }
 
 export function buildDithersCampus(game: Game, mats: CityMaterials, parent: THREE.Object3D): WorldPart {

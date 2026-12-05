@@ -426,7 +426,7 @@ export class Boats {
     // The dock's deck is somewhere to stand, with a step up to the pier at its north end (the pier is 0.4 m, the dock
     // a meter lower), and a wall to a hull.
     game.col.addBox(DOCK.x - DOCK.w / 2, DOCK.z0, DOCK.x + DOCK.w / 2, DOCK.z1, DOCK.y, DOCK.y - 0.45);
-    game.col.addBox(DOCK.x - DOCK.w / 2, DOCK.z0 + 4, DOCK.x - DOCK.w / 2 + 1.2, DOCK.z0 + 8, 0.02, DOCK.y - 0.45);
+    game.col.addBox(DOCK.x - DOCK.w / 2, DOCK.z0 + 4, DOCK.x - DOCK.w / 2 + 1.2, DOCK.z0 + 8, 0.02, -0.06);   // the step's plank, not a block under it
     void this.load();
   }
 

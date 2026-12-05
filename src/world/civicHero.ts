@@ -25,8 +25,42 @@ const DIMS: Record<HeroName, [number, number, number]> = {
   school_elem: [45.0, 20.42, 17.3], school_high: [80.8, 40.12, 37.7], civic_hall: [49.2, 29.22, 31.5],
 };
 const CHURCHES: HeroName[] = ['church_clap', 'church_gothic', 'church_rom'];
+/**
+ * The walls' plan in the model's own frame (x0, x1, z0, z1, before scaling; from civic_hero.py: granite plinths and the
+ * front pavilions, the churches' naves). The open porticos, steps and the towers' bits out front are left out.
+ * The high school is a cross: one solid box round it stood across the four empty corners (ghost walls, Dec 5).
+ */
+const PLAN: Record<HeroName, number[][]> = {
+  school_high: [[-40.3, 40.3, -12.3, 12.3], [-18.3, 18.3, -16.3, 16.3]],
+  school_elem: [[-22.3, 22.3, -8.3, 8.3], [-3.7, 3.7, 8, 9.5]],
+  civic_hall: [[-24.3, 24.3, -12.3, 12.3], [-5.2, 5.2, 12, 13.8]],
+  church_clap: [[-6.3, 6.3, -11.3, 11.3]],
+  church_gothic: [[-7.3, 7.3, -14.3, 14.3]],
+  church_rom: [[-8.3, 8.3, -13.3, 13.3]],
+};
 
-export interface HeroSpec { name: HeroName; x: number; y: number; z: number; yaw: number; sx: number; sy: number; sz: number }
+/** Where a placed hero model is solid: each rectangle of its plan as four world corners (x, z pairs), for obbSlices. Null: use the plan size (pw, pd). */
+export function heroSolids(s: HeroSpec): number[][] | null {
+  const plan = PLAN[s.name];
+  if (!plan) return null;
+  // The exported model is centred on its whole plan, steps and portico included, which reach out in front (+z): the
+  // back of the plinth is at -depth/2.
+  const c = Math.cos(s.yaw), n = Math.sin(s.yaw), dz = -DIMS[s.name][1] / 2 - Math.min(...plan.map((r) => r[2]));
+  return plan.map(([x0, x1, z0, z1]) => {
+    const out: number[] = [];
+    for (const [lx, lz] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) {
+      const x = lx * s.sx, z = (lz + dz) * s.sz;
+      out.push(s.x + x * c + z * n, s.z - x * n + z * c);
+    }
+    return out;
+  });
+}
+
+export interface HeroSpec {
+  name: HeroName; x: number; y: number; z: number; yaw: number; sx: number; sy: number; sz: number;
+  /** The model's plan as it stands, measured along the footprint's own w and d: what the collision must cover (the scale is clamped, so a big footprint gets a smaller model). */
+  pw: number; pd: number;
+}
 
 let churchCount = 0, bigCount = 0;
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
@@ -41,7 +75,8 @@ export function heroFit(t: number, cx: number, cz: number, h: number, w: number,
   const rot = dist(d, w) + 0.35 < dist(w, d);
   const fw = rot ? d : w, fd = rot ? w : d;
   const sx = clamp(fw / W0, 0.7, 1.6), sz = clamp(fd / D0, 0.7, 1.6), sy = clamp(Math.sqrt(sx * sz), 0.85, 1.3);
-  return { name, x: cx, y, z: cz, yaw: h + (rot ? (churchCount & 1 ? Math.PI / 2 : -Math.PI / 2) : 0), sx, sy, sz };
+  const mw = W0 * sx, md = D0 * sz;
+  return { name, x: cx, y, z: cz, yaw: h + (rot ? (churchCount & 1 ? Math.PI / 2 : -Math.PI / 2) : 0), sx, sy, sz, pw: rot ? md : mw, pd: rot ? mw : md };
 }
 
 export class CivicHero {

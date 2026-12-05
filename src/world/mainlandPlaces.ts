@@ -331,7 +331,10 @@ function depotNS(k: MainKit): void {
   k.F.cyl(wx, ty + 0.25, wz, 3, 3.15, 4.8, 0x8a6442, 12, false);
   for (const hy of [1, 2.6, 4.2]) k.F.cyl(wx, ty + 0.25 + hy, wz, 3.2, 3.2, 0.1, IRON, 12, false);
   k.F.cyl(wx, ty + 5.05, wz, 3.5, 0.2, 1.9, 0x3f4744, 12, false);
-  col.addBox(wx - 3.3, wz - 3.3, wx + 3.3, wz + 3.3, ty + 5, y - 1);
+  // Solid where it is drawn: six legs, and the tank up on them (one block from the ground was an invisible wall round
+  // the open space under it, Dec 5).
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; col.addProp(wx + Math.cos(a) * 3.15, wz + Math.sin(a) * 3.15, 0.25, ty, 'post', false); }
+  col.addBox(wx - 3.3, wz - 3.3, wx + 3.3, wz + 3.3, ty + 5, ty);
 }
 
 /** The depot, its platform, a water tower, and what was left on the sidings. */

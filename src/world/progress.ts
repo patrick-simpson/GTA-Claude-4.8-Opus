@@ -559,11 +559,12 @@ export class ProgressWorks {
         const dx = Math.sin(away), dz = Math.cos(away), y = roadY(x, z), face = away + Math.PI;
         sawhorses(flat, x, y, z, face, e.hw * 2 - 0.4);
         this.barrierStages.push(e.stage);
-        // A wall of small boxes along the barrier (the colliders only come square to the axes).
-        const wx = Math.cos(face), wz = -Math.sin(face), cnt = Math.max(2, Math.round((e.hw * 2) / 1.5));
+        // A wall of small boxes along the barrier (the colliders only come square to the axes). Small and close, so on a
+        // street at an angle they stay on the boards: 1.7 m ones stood up to a metre clear of them (invisible walls, Dec 5).
+        const wx = Math.cos(face), wz = -Math.sin(face), span = e.hw * 2 - 0.4 - 0.7, cnt = Math.max(2, Math.ceil(span / 0.55) + 1);
         for (let q = 0; q < cnt; q++) {
-          const o = ((q + 0.5) / cnt - 0.5) * (e.hw * 2 - 0.4);
-          this.barrierWalls.add(game.col.addBoxC(x + wx * o, z + wz * o, 1.7, 1.7, y + 1.15, y - 0.5));
+          const o = (q / (cnt - 1) - 0.5) * span;
+          this.barrierWalls.add(game.col.addBoxC(x + wx * o, z + wz * o, 0.7, 0.7, y + 1.15, y - 0.5));
         }
         // The notice stands behind the barrier, in the lane a driver would have used, facing the open street.
         const rx = -dz, rz = dx, nx = x + dx * 1.4 - rx * Math.min(3, e.hw * 0.5), nz = z + dz * 1.4 - rz * Math.min(3, e.hw * 0.5);

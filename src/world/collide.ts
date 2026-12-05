@@ -6,6 +6,8 @@ export interface Box {
   /** Bottom and top of the box. */
   y0: number; y1: number;
   q: number;
+  /** Who added it (file:line), only when the page was opened with ?colsrc=1 (tools/world/ghostwalls.mjs). */
+  src?: string;
 }
 export type PropKind = 'lamp' | 'tree' | 'hydrant' | 'bin' | 'mailbox' | 'bench' | 'signal' | 'cone' | 'post';
 export interface Prop {
@@ -18,9 +20,22 @@ export interface Prop {
   /** Instance slot in the prop renderer, so a broken prop can be hidden. */
   slot: number;
   q: number;
+  /** As Box.src. */
+  src?: string;
 }
 
 const CELL = 24;
+
+/** ?colsrc=1: remember which code added each solid, for the ghost-wall check (tools/world/ghostwalls.mjs). */
+const TRACE = typeof location !== 'undefined' && /[?&]colsrc=1/.test(location.search);
+function caller(): string {
+  const lines = (new Error().stack ?? '').split(/\r?\n/).slice(1).filter((l) => !/collide\.ts/.test(l));
+  // file:function (the transpiled line numbers do not match the source).
+  return lines.slice(0, 3).map((l) => {
+    const f = l.match(/src\/([\w/.-]+\.ts)/)?.[1] ?? '?', fn = l.match(/at (?:new )?([\w$.<>]+) \(/)?.[1] ?? '';
+    return f + (fn ? ':' + fn : '');
+  }).join(' < ');
+}
 const key = (cx: number, cz: number): number => (cx + 512) * 1024 + (cz + 512);
 
 export interface RayHit { t: number; nx: number; ny: number; nz: number }
@@ -30,12 +45,15 @@ export class Colliders {
   private props = new Map<number, Prop[]>();
   private qid = 1;
   allBoxes: Box[] = [];
+  /** Every prop ever added (alive or broken), for checks. */
+  allProps: Prop[] = [];
   onBreak: ((p: Prop, vx: number, vz: number, quiet: boolean) => void) | null = null;
 
   addBox(x0: number, z0: number, x1: number, z1: number, y1: number, y0 = 0): Box {
     if (x0 > x1) [x0, x1] = [x1, x0];
     if (z0 > z1) [z0, z1] = [z1, z0];
     const b: Box = { x0, z0, x1, z1, y0, y1, q: 0 };
+    if (TRACE) b.src = caller();
     this.allBoxes.push(b);
     for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++)
       for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
@@ -54,6 +72,8 @@ export class Colliders {
 
   addProp(x: number, z: number, r: number, h: number, kind: PropKind, breakable: boolean, slot = -1): Prop {
     const p: Prop = { x, z, r, h, kind, breakable, hard: false, alive: true, slot, q: 0 };
+    if (TRACE) p.src = caller();
+    this.allProps.push(p);
     const k = key(Math.floor(x / CELL), Math.floor(z / CELL));
     let a = this.props.get(k);
     if (!a) this.props.set(k, (a = []));

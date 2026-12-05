@@ -326,7 +326,10 @@ function buildWheel(c: Ctx, flat: Batch): (dt: number, t: number) => void {
       const f = k / 9, x = lerp(sx * 20.5, sx * 11.5, f), y = lerp(DECK_Y, top + 0.3, f);
       flat.box(x, y + 0.1, sz, 0.5, 0.1, 1.4, INK, 0, 5);
     }
-    game.col.addBox(cx - 3, HZ - 3.5, cx + 3, HZ + 3.5, top + 1.5, 0);
+    // The platform stands on four posts, braced across its two short ends only: those ends and the deck are solid, the
+    // open sides are not (it was one solid block, an invisible wall round the open space under the deck).
+    for (const pz of [-3.3, 3.3]) game.col.addBox(cx - 3, HZ + pz - 0.2, cx + 3, HZ + pz + 0.2, top + 1.5, 0);
+    game.col.addBox(cx - 3, HZ - 3.5, cx + 3, HZ + 3.5, top + 1.5, top);
   }
   beam(flat, 0, HY, HZ - 3.4, 0, HY, HZ + 3.4, 1.1, 1.1, INK, true);
   for (const sz of [-1, 1]) flat.box(0, HY - 1, HZ + sz * 2.9, 2.6, 2, 1, INK);
