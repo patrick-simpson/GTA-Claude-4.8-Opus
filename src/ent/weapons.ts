@@ -76,6 +76,8 @@ const BURN_AT = 20, FUSE = 4.5;
 const BLAST_R = 9, BLAST_DMG = 120;
 /** A wreck is tidied away once she is this far from it. */
 const WRECK_FAR = 150;
+/** ...and, when she is nearer than that, this many seconds after it went up, once it is out of her sight. */
+const WRECK_AGE = 90;
 /**
  * Multiplayer: a car this browser is only shown gets its fire once she is this near, and loses it again past the
  * second distance (fx/particles.ts draws no fire beyond 200 m anyway). A town can have fires all over it; the few
@@ -260,6 +262,8 @@ export class Weapons {
   private readonly to: P3 = { x: 0, y: 0, z: 0 };
   private readonly v3 = new THREE.Vector3();
   private readonly door = { x: 0, z: 0 };
+  private readonly wreckAge = new WeakMap<object, number>();
+  private readonly camDir = new THREE.Vector3();
   private readonly evShot = { x: 0, z: 0, loud: true };
   private readonly evCrime = { kind: '', x: 0, z: 0, weight: 1 };
   private readonly evHit = { person: null as unknown as Person, damage: 0, x: 0, z: 0, byPlayer: true, by: 0 };
@@ -853,7 +857,16 @@ export class Weapons {
       if (v.wreck) {
         if (told) continue;
         const dx = v.x - p.x, dz = v.z - p.z;
-        if (dx * dx + dz * dz > WRECK_FAR * WRECK_FAR && (!net || net.nobodyNear(v.x, v.z, WRECK_FAR))) { g.vehicles.remove(v); i--; }
+        if (dx * dx + dz * dz > WRECK_FAR * WRECK_FAR && (!net || net.nobodyNear(v.x, v.z, WRECK_FAR))) { g.vehicles.remove(v); i--; continue; }
+        // Audit H item 7: a wreck in a street she keeps using was a permanent roadblock. After WRECK_AGE s it is tidied away
+        // the moment it is out of her sight (behind the camera, or 70 m off), never while she watches or stands beside it.
+        const wa = this.wreckAge.get(v) ?? g.time;
+        this.wreckAge.set(v, wa);
+        if (g.time - wa > WRECK_AGE && dx * dx + dz * dz > 100 && (!net || net.nobodyNear(v.x, v.z, 70))) {
+          const cp = g.camera.position, fw = this.camDir.set(0, 0, -1).applyQuaternion(g.camera.quaternion);
+          const ahead = (v.x - cp.x) * fw.x + (v.z - cp.z) * fw.z;
+          if (ahead < 0 || dx * dx + dz * dz > 70 * 70) { g.vehicles.remove(v); i--; }
+        }
         continue;
       }
       if (v.health >= BURN_AT || v.sunk) continue;

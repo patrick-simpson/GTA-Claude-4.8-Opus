@@ -102,6 +102,8 @@ export interface Unit {
   role: 'pursue' | 'block';
   /** drive: after the player. park: stopped with the crew out. leave: stood down, driving off. */
   state: 'drive' | 'park' | 'leave';
+  /** Seconds it has been out with nobody after her (audit H item 5): a cruiser that circles at 285 m is taken away once this is long. */
+  idleT?: number;
   path: number[]; pi: number; pathT: number;
   /** New streets: the way to go as a chain of x,z points kept right of the centreline, and its arc length at each point. */
   wp?: number[]; wc?: number[];
@@ -730,7 +732,10 @@ export class Police {
       // Round it on whichever side it is not; ease off if it is close and slower.
       steer = clamp(steer + (lat >= 0 ? -1 : 1) * (careless ? 0.5 : 0.75) * (1 - Math.abs(lat) / (room + 1)), -1, 1);
       const theirs = o.vx * sh + o.vz * ch;
-      if (ahead < 5 + Math.abs(sp) * 0.45) want = Math.min(want, Math.max(theirs + (careless ? 9 : 3), careless ? 10 : 4));
+      // (Audit H item 4: a cruiser used to drop to 4 m/s behind every parked car it steered round, and crawled across town. It
+      // slows only to the pace it can still stop from, and keeps a hurrying pace past something it has the room to go round.)
+      const hurry = u.target.level >= 3;
+      if (ahead < 5 + Math.abs(sp) * 0.45) want = Math.min(want, Math.max(theirs + (hurry ? 9 : 5), hurry ? 11 : 7) * (ahead < 3.5 && Math.abs(lat) < room * 0.6 ? 0.5 : 1));
     }
     ctl.steer = steer;
     const dv = want - sp;
@@ -841,8 +846,14 @@ export class Police {
     }
     const wp = u.wp!, cum = u.wc!, n = wp.length / 2;
     if (n < 2) { this.steer(u, gx, gz, Math.min(vmax, 4 + Math.hypot(gx - v.x, gz - v.z) * 0.5), dt, null); return; }
-    let bi = 0, bd = Infinity;
-    for (let k = 0; k < n; k++) { const d = (wp[k * 2] - v.x) ** 2 + (wp[k * 2 + 1] - v.z) ** 2; if (d < bd) { bd = d; bi = k; } }
+    // Where she is along the chain: the nearest point of the line, not the nearest corner (audit H item 4: on a long straight with
+    // a point at each end the target stuck 8-24 m from the first point and the cruiser circled it at 5 m/s).
+    let bi = 0, bd = Infinity, cs = 0;
+    for (let k = 0; k + 1 < n; k++) {
+      const ax = wp[k * 2], az = wp[k * 2 + 1], bx = wp[k * 2 + 2] - ax, bz = wp[k * 2 + 3] - az, l2 = bx * bx + bz * bz || 1;
+      const tt = clamp(((v.x - ax) * bx + (v.z - az) * bz) / l2, 0, 1), d = (ax + bx * tt - v.x) ** 2 + (az + bz * tt - v.z) ** 2;
+      if (d < bd) { bd = d; bi = k; cs = cum[k] + tt * Math.sqrt(l2); }
+    }
     const L = clamp(7 + Math.abs(v.speed) * 0.55, 8, 24), end = cum[n - 1];
     const at = (s: number): [number, number] => {
       s = Math.min(s, end);
@@ -851,19 +862,19 @@ export class Police {
       const t = k < n - 1 ? (s - cum[k]) / ((cum[k + 1] - cum[k]) || 1) : 0, k2 = Math.min(n - 1, k + 1);
       return [wp[k * 2] + (wp[k2 * 2] - wp[k * 2]) * t, wp[k * 2 + 1] + (wp[k2 * 2 + 1] - wp[k * 2 + 1]) * t];
     };
-    if (cum[bi] + 3 >= end) { this.steer(u, gx, gz, Math.min(vmax, 4 + Math.hypot(gx - v.x, gz - v.z) * 0.5), dt, null); return; }
-    const [tx, tz] = at(cum[bi] + L);
+    if (cs + 3 >= end) { this.steer(u, gx, gz, Math.min(vmax, 4 + Math.hypot(gx - v.x, gz - v.z) * 0.5), dt, null); return; }
+    const [tx, tz] = at(cs + L);
     // How fast: slow for the first sharp change of heading within 60 m, and for the end of the road.
-    const [x0, z0] = at(cum[bi] + 2), [x1, z1] = at(cum[bi] + 8), h0 = Math.atan2(x1 - x0, z1 - z0);
+    const [x0, z0] = at(cs + 2), [x1, z1] = at(cs + 8), h0 = Math.atan2(x1 - x0, z1 - z0);
     let want = vmax;
     const vc = u.target.level >= 4 ? 12.5 : 10;
     for (let s = 14; s <= 60; s += 6) {
-      const [xa, za] = at(cum[bi] + s - 6), [xb, zb] = at(cum[bi] + s);
+      const [xa, za] = at(cs + s - 6), [xb, zb] = at(cs + s);
       let dh = Math.atan2(xb - xa, zb - za) - h0;
       dh = Math.abs(Math.atan2(Math.sin(dh), Math.cos(dh)));
       if (dh > 0.6) { want = Math.min(want, Math.sqrt(vc * vc + 2 * 6.5 * Math.max(0, s - 12))); break; }
     }
-    if (end - cum[bi] < 60) want = Math.min(want, Math.sqrt(169 + 2 * 6.5 * Math.max(0, end - cum[bi] - 8)));
+    if (end - cs < 60) want = Math.min(want, Math.sqrt(169 + 2 * 6.5 * Math.max(0, end - cs - 8)));
     this.steer(u, tx, tz, want, dt, null);
   }
 
@@ -1448,6 +1459,8 @@ export class Police {
       const idle = u.state === 'leave' || u.jam >= 4;
       // Half a kilometer off, the crew standing about beside it is not worth keeping either.
       if (d > 520) for (const c of u.crew.slice()) this.removeCop(c);
+      if (u.target.level === 0 || u.state === 'leave') u.idleT = (u.idleT ?? 0) + dt; else u.idleT = 0;
+      if (u.crew.length === 0 && u.idleT! > 30 && d > 140 && (d > 260 || !this.inView(v.x, v.z))) { this.removeUnit(u, true); continue; }
       if (u.crew.length === 0 && (d > 520 || (d > (idle ? 110 : 360) && !this.inView(v.x, v.z)))) { this.removeUnit(u, true); continue; }
       this.driveUnit(u, dt);
     }

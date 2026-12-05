@@ -54,7 +54,7 @@ const RACES: { name: string; par: number; via: [number, number][]; laps?: number
   { name: 'The Cannery Crawl', par: 98, via: [[1, 5], [1, 7], [2, 7], [2, 8], [0, 8], [0, 5], [1, 5]] },
   { name: 'Gull Heights Hairpins', par: 112, via: [[0, 0], [3, 0], [3, 1], [1, 1], [1, 2], [4, 2], [4, 0]] },
   { name: 'Dock Seven Dash', par: 115, via: [[8, 4], [10, 4], [10, 6], [9, 6], [9, 8], [8, 8], [8, 4]] },
-  { name: 'The Grand Tour', par: 300, via: [[0, 0], [5, 0], [10, 0], [10, 4], [10, 8], [5, 8], [0, 8], [0, 4], [0, 0]] },
+  { name: 'The Grand Tour', par: 300, via: [[5, 0], [10, 0], [10, 4], [10, 8], [5, 8], [0, 8], [0, 4], [0, 0], [5, 0]] },
   { name: 'Downtown Circuit', par: 105, laps: 2, via: [[3, 3], [6, 3], [6, 5], [3, 5], [3, 3]] },
   { name: 'The Coast Run', par: 100, via: [[0, 4], [0, 8], [5, 8], [10, 8], [10, 5]] },
   { name: 'Tepid Falls Loop', par: 110, laps: 2, ml: true, via: [[5, 4], [7, 4], [7, 7], [5, 7], [5, 4]] },

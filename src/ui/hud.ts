@@ -1201,7 +1201,7 @@ export class Hud implements HudApi {
       el = this.radioEl = this.root.appendChild(document.createElement('div'));
       el.className = 'hud-radio';
       el.setAttribute('aria-live', 'polite');
-      el.style.cssText = 'position:absolute;left:50%;bottom:15%;transform:translateX(-50%);padding:0.35em 0.9em 0.4em;background:var(--ink,#14213d);color:var(--bone,#f2e8cf);'
+      el.style.cssText = 'position:absolute;right:1.2em;top:36%;padding:0.35em 0.9em 0.4em;background:var(--ink,#14213d);color:var(--bone,#f2e8cf);'
         + 'border:2px solid var(--bone,#f2e8cf);font-family:var(--f-mono,monospace);font-size:clamp(11px,1.5vw,16px);letter-spacing:0.06em;text-transform:uppercase;'
         + 'white-space:nowrap;text-align:center;pointer-events:none;opacity:0;transition:opacity 0.25s;';
       el.appendChild(document.createElement('b'));
@@ -1458,6 +1458,9 @@ export class Hud implements HudApi {
       this.introT = 0;
     }
   }
+
+  /** Put the Quick Reference card away (a race or a derby has begun and it would sit on the timer). */
+  hideKeys(): void { if (this.keysEl.classList.contains('on')) this.showKeys(0); }
 
   private showKeys(seconds: number): void {
     this.keysT = seconds;

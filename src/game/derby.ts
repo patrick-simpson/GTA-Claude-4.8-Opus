@@ -1034,7 +1034,7 @@ function mergeBoxes(list: THREE.BufferGeometry[]): THREE.BufferGeometry {
 // ── The page's own bits: the PA caption and the podium card ─────────────────────
 
 const CSS = `
-#dd-pa{position:fixed;left:50%;top:21%;transform:translateX(-50%);max-width:min(560px,86vw);padding:6px 12px;background:rgba(20,20,20,.78);color:#f2e8cf;font:600 14px/1.3 system-ui,sans-serif;border-left:4px solid #f0a202;border-radius:3px;z-index:40;pointer-events:none;display:none}
+#dd-pa{position:fixed;left:50%;bottom:22%;transform:translateX(-50%);max-width:min(560px,86vw);padding:6px 12px;background:rgba(20,20,20,.78);color:#f2e8cf;font:600 14px/1.3 system-ui,sans-serif;border-left:4px solid #f0a202;border-radius:3px;z-index:40;pointer-events:none;display:none}
 #dd-pa b{color:#f0a202;font:800 12px/1 "Big Shoulders Display","Arial Narrow",sans-serif;letter-spacing:.08em;margin-right:6px}
 #dd-card{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(480px,92vw);max-height:84vh;overflow:auto;padding:14px 18px;background:#f2e8cf;color:#14213d;font:600 14px/1.35 system-ui,sans-serif;border:3px solid #14213d;border-radius:6px;box-shadow:0 8px 30px rgba(0,0,0,.45);z-index:50;display:none}
 #dd-card h2{margin:0 0 8px;font:900 26px/1 "Big Shoulders Display","Arial Narrow",sans-serif;letter-spacing:.05em}

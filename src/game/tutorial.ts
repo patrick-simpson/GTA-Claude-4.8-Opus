@@ -35,7 +35,7 @@ const SQUARE: Pt = STREETS_NEW ? { x: 131, z: -1808 } : { x: 20, z: -1452 };
 const PARDONS: Pt = { x: -612, z: -1160 };
 const PIER: Pt = { x: 0, z: 652 };
 /** Seconds the unanswered offer stays up, how long the final card stays, how long she may linger at the square before the step is done anyway. */
-const OFFER_FOR = 45, DONE_FOR = 12, LINGER = 20;
+const FOLD_AFTER = 8, OFFER_FOR = 45, DONE_FOR = 12, LINGER = 20;
 /** Holding the comma key this long (ms) ends the tour or says no thanks. */
 const HOLD = 1100;
 
@@ -49,6 +49,7 @@ export class Tutorial {
   readonly stats = { offered: 0, started: 0, finished: 0, skipped: 0, ended: 0, declined: 0 };
   private readonly card: TutorialCard;
   private t = 0;          // seconds in this phase
+  private openT = 0;
   private wait = 0;       // seconds until the offer shows
   private seek = 0;       // seconds until the car or cab target is looked for again
   private spot: Pt | null = null;
@@ -62,7 +63,7 @@ export class Tutorial {
 
   constructor(private readonly game: Game, private readonly markers: Markers, private readonly busy: () => string | null, private readonly townsfolk: Townsfolk, private readonly fishing: Fishing) {
     this.card = new TutorialCard({
-      yes: () => this.start(), no: () => this.decline(), skip: () => this.skip(), end: () => this.end(), close: () => { this.card.hide(); this.phase = 'idle'; },
+      open: () => { this.openT = 0; }, yes: () => this.start(), no: () => this.decline(), skip: () => this.skip(), end: () => this.end(), close: () => { this.card.hide(); this.phase = 'idle'; },
     });
     game.on('start', () => this.begin());
     game.on('moment', (e) => { if (this.phase === 'step' && STEPS[this.idx].id === 'job' && (e.kind === 'taxi' || e.kind === 'delivery')) this.jobMoment = true; });
@@ -204,9 +205,20 @@ export class Tutorial {
   /** Called between Markers.begin and end each frame while playing. */
   update(dt: number): void {
     const g = this.game, p = g.player;
-    if (this.wait > 0 && this.phase === 'idle') { this.wait -= dt; if (this.wait <= 0 && this.offerable()) { this.phase = 'offer'; this.t = 0; this.stats.offered++; this.show(); } }
+    if (this.wait > 0 && this.phase === 'idle') { this.wait -= dt; if (this.wait <= 0 && this.offerable()) { this.phase = 'offer'; this.t = 0; this.openT = 0; this.stats.offered++; this.show(); } }
+    // A race or a derby wants the screen to itself (audit H item 11): Lou's offer folds and the keys card goes.
+    const rd = g.todo as unknown as { racing: { phase: string }; derby: { phase: string } };
+    if (rd.racing.phase !== 'idle' || rd.derby.phase === 'count' || rd.derby.phase === 'fight' || rd.derby.phase === 'done') {
+      g.hud.hideKeys();
+      if (this.phase === 'offer') this.card.fold(true);
+    }
     this.t += dt;
-    if (this.phase === 'offer') { if (this.t > OFFER_FOR) { this.phase = 'idle'; this.card.hide(); } return; }
+    if (this.phase === 'offer') {
+      // Unit 7: the unanswered offer folds into a "Lou" tab after FOLD_AFTER s or once she moves off; the tab reopens it. The yes/no state is untouched.
+      const moving = !!(p.vehicle || p.riding) || Math.abs(p.speed) > 1.5;
+      if (this.card.folded) { this.openT = 0; } else { this.openT += dt; if (this.openT > FOLD_AFTER || (moving && this.openT > 1.2)) this.card.fold(true); }
+      return;
+    }
     if (this.phase === 'done') { if (this.t > DONE_FOR) { this.phase = 'idle'; this.card.hide(); } return; }
     if (this.phase !== 'step') return;
     const s = STEPS[this.idx];

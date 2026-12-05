@@ -409,6 +409,11 @@ export class Racing {
   }
 
   private finish(me: Racer, how: number): void {
+    // Audit H item 17: a time under 40% of par is not a drive (a teleport took 0:00.8 and the town record). The stewards refuse it.
+    if (how === 1 && this.rt < (this.route as RaceDef).par * 400) {
+      how = 2;
+      this.game.hud.toast('The stewards have refused that time. No car covers the course that fast.', 5);
+    }
     const n = (this.route as RaceDef).cps.length;
     let best = 0;
     if (how === 1) for (let l = 0; l < this.laps; l++) {

@@ -47,6 +47,7 @@ export class StorePanel {
     if (st.panelOpen) return;
     this.site = site; this.msg = ''; this.typing = false; this.draft = st.mine && st.mine.site === site ? st.mine.name : st.idea();
     st.panelOpen = true; st.panelSite = site;
+    g.hud.prompt(null); // the "Rent this storefront" line must not stay under the open panel (audit H item 21)
     g.input.unlock();
     g.input.setEnabled(false);
     this.back.classList.add('on');

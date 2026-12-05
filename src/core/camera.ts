@@ -300,7 +300,11 @@ export class CameraRig implements CameraApi {
   private chase(dt: number, v: Vehicle): void {
     const g = this.game, inp = g.input, L = this.live;
     const sp = Math.hypot(v.vx, v.vz);
-    if (this.cabFor !== v) { this.cabFor = v; if (this.cabv) this.leaveCab(); }
+    if (this.cabFor !== v) {
+      this.cabFor = v; if (this.cabv) this.leaveCab();
+      // A train passenger starts at the window seat (audit H item 1): the chase view of a 3 m "seat" is the roof.
+      if (v.id === 9700 && this.cab.stages(v) > 1) { this.zoom = ZOOM.length - 1; this.cycleView(v, 2); this.cycleView(v, 2); }
+    }
     if (inp.hit('camera')) this.cycleView(v, this.cab.stages(v));
 
     // A second of backing up swings the view around; it swings home once the car

@@ -40,9 +40,9 @@ export const TOO_NEAR = 25;
 /** Seconds: the fade out, the least held under black, the most held, the fade in. */
 const OUT = 0.4, HOLD_MIN = 0.85, HOLD_MAX = 3, IN = 0.45;
 /** Game ticks under black before the fade in (frames drawn at the destination, so its buffers and textures are uploaded). */
-const HOLD_FRAMES = 10;
+const HOLD_FRAMES = 18;
 /** A frame this quick (ms), this many in a row, with no shader compile in flight, ends the hold. */
-const CALM_MS = 34, CALM_TICKS = 8;
+const CALM_MS = 28, CALM_TICKS = 14;
 const KEY = 'pc-cab-recent';
 
 /** The hub stops, in the cab company's order. Doors are resolved at the destination like any other. */
@@ -193,7 +193,10 @@ export class Cab {
       q.x = x; q.z = z;
       return !g.vehicles.resolveCircle(q, 0.45, gy) && sq(q.x - x) + sq(q.z - z) < 0.0225;
     };
-    const face = (x: number, z: number): number => (d.nx || d.nz ? Math.atan2(-d.nx, -d.nz) : Math.atan2(d.x - x, d.z - z) || 0);
+    // A shop door's front points to the street: she arrives looking out along it, not 1 m from the dark front (audit H item 22).
+    // (The hub stops keep their old heading: they were never a blank wall.)
+    const hub = hubs(g).some((h) => h.name === d.name);
+    const face = (x: number, z: number): number => (d.nx || d.nz ? (hub ? Math.atan2(-d.nx, -d.nz) : Math.atan2(d.nx, d.nz)) : Math.atan2(d.x - x, d.z - z) || 0);
     if (clear(d.x, d.z)) return { x: d.x, z: d.z, h: face(d.x, d.z) };
     for (let r = 1.5; r <= 30; r += 1.5) {
       const n = Math.max(8, Math.round(r * 3));

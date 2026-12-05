@@ -20,7 +20,7 @@ export interface CardView {
   pad?: string;
 }
 
-export interface CardActions { yes(): void; no(): void; skip(): void; end(): void; close(): void }
+export interface CardActions { yes(): void; no(): void; skip(): void; end(): void; close(): void; open?(): void }
 
 export class TutorialCard {
   private readonly el: HTMLDivElement;
@@ -35,11 +35,14 @@ export class TutorialCard {
       if (!b) return;
       e.preventDefault(); e.stopPropagation();
       const a = b.dataset.act;
-      if (a === 'yes') this.act.yes(); else if (a === 'no') this.act.no(); else if (a === 'skip') this.act.skip(); else if (a === 'end') this.act.end(); else if (a === 'close') this.act.close();
+      if (a === 'yes') this.act.yes(); else if (a === 'no') this.act.no(); else if (a === 'skip') this.act.skip(); else if (a === 'end') this.act.end(); else if (a === 'fold') this.fold(true); else if (a === 'close') this.act.close(); else if (a === 'open') { this.fold(false); this.act.open?.(); }
     });
   }
 
   get shown(): boolean { return this.el.classList.contains('on'); }
+  /** Unit 7: the offer folded into a small "Lou" tab (it stays the offer; the tab reopens it). */
+  get folded(): boolean { return this.el.classList.contains('fold'); }
+  fold(on: boolean): void { this.el.classList.toggle('fold', on); }
 
   hide(): void { this.el.classList.remove('on'); this.key = ''; }
 
@@ -53,13 +56,14 @@ export class TutorialCard {
     if (v.mode === 'step') {
       body += `<p class="tt-goal">${esc(v.goal)}</p>`
         + `<p class="tt-key"><b>Keyboard</b> ${esc(v.kb)}</p><p class="tt-key"><b>Phone</b> ${esc(v.touch)}</p>`;
-      foot = '<button type="button" data-act="skip">Skip step</button><button type="button" data-act="end">End tour</button><small>' + (v.pad ? esc(v.pad) + ' skip · hold ' + esc(v.pad) + ' end' : ', skip · hold , end') + '</small>';
+      foot = '<button type="button" data-act="skip">Skip step</button><button type="button" data-act="end">End tour</button><small>' + (v.pad ? esc(v.pad) + ' skip · hold ' + esc(v.pad) + ' end' : '<kbd>,</kbd> skip · hold <kbd>,</kbd> end') + '</small>';
     } else if (v.mode === 'offer') {
-      foot = '<button type="button" class="go" data-act="yes">Show me</button><button type="button" data-act="no">No thanks</button><small>' + (v.pad ? esc(v.pad) + ' yes · hold ' + esc(v.pad) + ' no' : ', yes · hold , no') + '</small>';
+      foot = '<button type="button" class="go" data-act="yes">Show me</button><button type="button" data-act="no">No thanks</button><small>' + (v.pad ? esc(v.pad) + ' yes · hold ' + esc(v.pad) + ' no' : '<kbd>,</kbd> yes · hold <kbd>,</kbd> no') + '</small>';
     } else {
       foot = '<button type="button" class="go" data-act="close">Thanks, Lou</button>';
     }
-    this.el.innerHTML = `<div class="tt-hd">${head}</div>${body}<div class="tt-ft">${foot}</div>`;
+    if (v.mode === 'offer') foot += '<button type="button" class="tt-fold" data-act="fold">Later</button>';
+    this.el.innerHTML = `<button type="button" class="tt-tab" data-act="open">Lou</button><div class="tt-hd">${head}</div>${body}<div class="tt-ft">${foot}</div>`;
     this.el.classList.toggle('tch', !!v.phone);
     this.el.classList.add('on');
   }

@@ -771,6 +771,11 @@ export class Fx {
   /** Flash, a fireball that rolls up and cools into dark smoke, embers, chips. scale 1 is a car's fuel tank. */
   private explosion(x: number, y: number, z: number, scale = 1): void {
     const A = this.A, B = this.B, k = scale, floor = Math.max(groundAt(x, z), WATER_Y) + 0.03;
+    // The blast lights the street for a moment (audit H item 6): the firework flash lifts the hemisphere light for a few frames,
+    // so no new light is added (that would recompile every material). Dimmer by day, where the sun drowns it.
+    const fw = (this.game as unknown as { fireworks?: { addFlash(x: number, y: number, z: number, c: [number, number, number], i: number): void } }).fireworks;
+    const cf = this.game.camera.position, dist = Math.hypot(x - cf.x, z - cf.z);
+    if (fw && dist < 160) fw.addFlash(x, y + 1, z, [1, 0.55, 0.22], 1.5 * Math.min(1.6, k) * (1 - dist / 160));
     let i = B.add(x, y + 0.6 * k, z, 0, 0, 0, 0.11, 5 * k, 9 * k, 20, 14, 7, 1);
     B.cell[i] = C_DOT; B.fadeK[i] = 1.4;
     // The ball: launched outward, stopped by drag within a few meters, then carried up by its own heat.

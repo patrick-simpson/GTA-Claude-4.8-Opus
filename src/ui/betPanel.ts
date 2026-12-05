@@ -45,6 +45,7 @@ export class BetPanel {
     const b = this.bets, g = this.game;
     if (b.panelOpen || g.state !== 'play') return;
     b.panelOpen = true;
+    g.hud.prompt(null);
     g.input.unlock();
     g.input.setEnabled(false);
     this.back.classList.add('on');

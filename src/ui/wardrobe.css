@@ -72,3 +72,19 @@
 
 /* The HUD would show through on the open right side: put away while the page is up. */
 body:has(#menu.on.wd) #hud, body:has(#menu.on.wd) #touch { visibility: hidden; }
+
+/* Phone landscape (audit H item 15): one tab strip that scrolls sideways, a thin header and footer, and the rest of the height for the rows. */
+@media (max-height: 460px) {
+  #menu.wd .mn-card { padding: 0.35em 0.7em 0.4em; }
+  #menu.wd .mn-hd { display: none; }
+  #menu.wd .mn-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; margin-top: 0.2em; gap: 4px; scrollbar-width: none; }
+  #menu.wd .mn-tabs::-webkit-scrollbar { display: none; }
+  #menu.wd .mn-tab { flex: 0 0 auto; padding: 0.3em 0.7em; font-size: 0.8em; white-space: nowrap; }
+  #menu.wd .mn-tab small { display: none; }
+  #menu.wd .mn-ft { margin-top: 0.25em; gap: 6px; flex-wrap: nowrap; }
+  #menu.wd .mn-ft .mn-btn { font-size: 0.8em; padding: 0.3em 0.6em; min-height: 0; white-space: nowrap; }
+  #menu.wd .mn-ft .mn-lbl { display: none; }
+  .wd-row { padding: 0.15em 0; gap: 0.5em; }
+  .wd-row > .mn-lbl { padding-top: 0.25em; flex-basis: 5em; font-size: 0.8em; }
+  .wd-top { margin: 0 0 0.2em; }
+}

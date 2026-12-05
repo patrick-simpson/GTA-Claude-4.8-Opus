@@ -733,7 +733,8 @@ export class Radio {
   update(_dt: number): void {
     const c = this.core, g = this.game, v = g.player.seated, t = c.now;
     const inCar = !!v && !v.sunk;
-    if (inCar && !this.wasIn && this.station >= 0) this.show();
+    // (No tag when she only rides: the train, the ferry and the bus have no car radio to tune.)
+    if (inCar && !this.wasIn && this.station >= 0 && v.id < 9000 && v.spec.kind !== 'bus' && v.driver === 'player') this.show();
     this.wasIn = inCar;
     if (this.station >= this.count() || (this.station > 0 && !this.onAir(this.station))) this.station = -1;
     const want = (inCar || this.juke) && this.station > 0 && save.data.settings.volMusic > 0;

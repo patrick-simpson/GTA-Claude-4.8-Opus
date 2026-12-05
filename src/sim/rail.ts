@@ -213,12 +213,20 @@ export class RailService {
       text = `${st.name}. ${this.etaStr}`;
     }
     // At the depot's door the hall's own prompt (game/civic.ts) is the one to read; this one comes back when she steps away.
-    if (g.todo.civic.prompt !== null) this.promptKey = '';
-    else if (text !== this.promptKey) { h.prompt(text); this.promptKey = text; }
+    const civ = g.todo.civic.prompt;
+    if (civ !== null && standing) {
+      // Fix (audit H item 3): with a train in, the board line stays readable beside the hall's "Go in".
+      const both = `${text} · ${g.input.relabel(civ)}`;
+      if (both !== this.promptKey) { h.prompt(both); this.promptKey = both; this.combined = true; }
+    } else if (civ !== null) {
+      this.promptKey = '';
+      if (this.combined) { this.combined = false; h.prompt(g.input.relabel(civ)); }
+    } else if (text !== this.promptKey) { h.prompt(text); this.promptKey = text; }
     this.prompting = true;
     if (standing && g.input.hit('enter')) { g.input.eat('enter'); this.board(z); }
   }
 
+  private combined = false;
   private unclaim(): void { if (this.claimed) { this.game.player.rideNear = null; this.claimed = false; } }
 
   // ── Boarding, riding and getting off ──
@@ -261,6 +269,8 @@ export class RailService {
 
   private canAlight(): boolean {
     const b = trains.cur?.coach(this.rider?.coach ?? 1);
+    // Departing counts as moving even before it reaches 1 m/s (audit H item 13).
+    if (trains.cur?.leg()?.moving) return false;
     return !b || Math.hypot(b.vx, b.vz) < 1;
   }
 

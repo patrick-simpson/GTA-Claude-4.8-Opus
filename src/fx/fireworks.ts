@@ -764,7 +764,7 @@ export class Fireworks {
 
   // ── Flash on the scene ─────────────────────────────────────────────────────
 
-  private addFlash(x: number, y: number, z: number, c: [number, number, number], i: number): void {
+  addFlash(x: number, y: number, z: number, c: [number, number, number], i: number): void {
     let best = this.flashes[0];
     for (const f of this.flashes) if (f.i < best.i) best = f;
     best.x = x; best.y = y; best.z = z; best.r = c[0] * 0.5 + 0.5; best.g = c[1] * 0.5 + 0.5; best.b = c[2] * 0.5 + 0.5; best.i = i; best.age = 0;
