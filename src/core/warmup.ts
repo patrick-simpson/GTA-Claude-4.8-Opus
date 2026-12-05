@@ -18,6 +18,19 @@ import * as THREE from 'three';
 import type { Game } from './game';
 
 const EVERY_MS = 1000;
+/** How many frames a drawOnce() stand-in stays in the scene. */
+const ONCE_FRAMES = 3;
+
+const pending: THREE.Object3D[] = [];
+/**
+ * Draw this object once, out of sight, a few frames from now, then take it away. A warm program is not enough on ANGLE
+ * over D3D11 (every Windows Chrome): the first DRAW of a material with a given vertex layout still costs 100-300 ms of
+ * the main thread, as the executable for that draw is made then. Things that first appear in the middle of play (a
+ * police light bar, another player's gun, sparks) were paying that at the worst moment: in a fight, on every screen
+ * that saw it (tools/net/hitlag.mjs). Give a stand-in of its own: its children are shown and never culled, and it is
+ * removed afterwards. Callable before the game's ShaderWarmup exists.
+ */
+export function drawOnce(o: THREE.Object3D): void { pending.push(o); }
 
 /** What of an object goes into its program's key besides the material (three's WebGLPrograms.getParameters). */
 function variant(o: THREE.Object3D): number {
@@ -54,7 +67,18 @@ export class ShaderWarmup {
   /** Scan the scene on the next update instead of at the next second (fast travel has just moved the view). */
   flush(): void { this.next = 0; }
 
+  private readonly once: { o: THREE.Object3D; n: number }[] = [];
+
   update(): void {
+    // Stand-ins to draw once (drawOnce): in for ONCE_FRAMES frames, far under the town, then out.
+    for (let i = this.once.length - 1; i >= 0; i--) { const e = this.once[i]; if (--e.n <= 0) { e.o.removeFromParent(); this.once.splice(i, 1); } }
+    while (pending.length) {
+      const o = pending.shift() as THREE.Object3D;
+      o.position.set(0, -900, 0);
+      o.traverse((c) => { c.visible = true; c.frustumCulled = false; });
+      this.game.scene.add(o);
+      this.once.push({ o, n: ONCE_FRAMES });
+    }
     if (!this.ok || this.busy) return;
     const now = performance.now();
     if (now < this.next) return;

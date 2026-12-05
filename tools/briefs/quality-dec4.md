@@ -47,3 +47,8 @@ Total becomes 10 units.
 - The board/panels show a made-up name with "(Pending)" after it ("Overdue Wrench (Pending)"): what is pending, and should players see it?
 - Casino leftovers: hard to spot by day from afar; the win badge covers the cards ~2 s; poker table is decor only; slot cabinets boxy.
 - From unit 2: drivers are never thrown however hard the crash; a ragdoll can pass through other cars; getting out with F slides on other screens; test weather "clear" still snows.
+
+## From unit 3 (hit lag), for round 2
+- warmup.ts recompiles ~17 materials every second: some materials (ufo, launchers, duck ring) keep bumping their version.
+- A predicted hit the victim dodged on their own screen shows a false fall, then slides back ~2.5 s later.
+- ragdoll.mjs part 2 failed twice with one particular pedestrian (then passed 3 in a row).

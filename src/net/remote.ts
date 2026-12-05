@@ -6,6 +6,15 @@
 // between the two frames either side of that moment, so an uneven network still gives even motion. When the next
 // frame is late the last one is carried on along its velocity, for EXTRAP_MS at most. A jump too large to be
 // driving is taken at once instead of being slid through walls.
+//
+// Dec 4 (owner: "weird lagging sometimes, especially when people are hit"; tools/net/hitlag.mjs measures it):
+// - Their ragdoll is shown on the same timeline as the rest of them (INTERP_MS back, between its samples), not the
+//   newest sample as it lands: it used to fly before the car that hit them reached them here, stand still whenever a
+//   frame was late, then catch up with a jump.
+// - What late news changes is blended out over about BLEND_MS instead of taken at once (a phone's link stalls for
+//   200 ms and more when a packet is lost; the picture used to freeze, then jump a meter or more).
+// - Knocked down by THIS player (a punch, this player's car): shown here at once, before their own screen can say
+//   so (predictKnock, predictCar). Their own frames take over when they arrive.
 
 import * as THREE from 'three';
 import type { Game } from '../core/game';
@@ -16,14 +25,29 @@ import { KINDS, SPECS, isBoatKind, type VehicleKind } from '../ent/vehicleSpecs'
 import type { Boat, BoatKind } from '../ent/boat';
 import { trainRemote } from '../world/train';
 import { DAMAGE_WRECK, POSES, RAG_FLOATS, stepHealth, PlayerEvent, PlayerFlag, PlayerMode, type PlayerState } from './protocol';
+import { groundAt } from '../world/plan';
 import { charCar } from '../ent/weapons';
 import { CarDamage, DAMAGE_BYTES, unpack } from '../ent/carDamage';
 import { SAYS, nameText } from './names';
 
 /** How far in the past the others are shown, ms. A little over one send interval, so there is nearly always a frame on each side. */
 export const INTERP_MS = 130;
-/** The longest a late frame is covered for by carrying on along the last velocity, ms. */
-export const EXTRAP_MS = 150;
+/** The longest a late frame is covered for by carrying on along the last velocity, ms. (Was 150: shorter than one lost packet's stall.) */
+export const EXTRAP_MS = 250;
+/** What a late frame's arrival changes in the picture fades out with this time constant, ms (gone in about three). */
+const BLEND_MS = 50;
+/** A correction bigger than this is a jump that really happened (a teleport): taken at once. Meters. */
+const BLEND_MAX = 6;
+/** Ragdoll samples kept; a late one is covered for this long along the last motion, and given up on after RAG_LOST_MS. */
+const RAG_KEEP = 8, RAG_EXTRAP_MS = 250, RAG_LOST_MS = 700;
+/** Gravity in the ragdoll's sums (ent/ragdoll.ts GRAV), for carrying a flight on through a late frame. */
+const RAG_G = 9.81 * 0.8;
+/** A knock shown here before their own frames say so is kept up this long at most, ms. */
+const PREDICT_MS = 900;
+/** Run down by this player's car here: how long their own screen has to show the flight too before this one gives up waiting, ms. */
+const PREDICT_RAG_MS = 2500;
+/** Where a flight shown here ahead of their own frames ended and where they really are, blended with this time constant, ms. */
+const SETTLE_MS = 120;
 /** Frames further apart than this are a pause, not motion: the move between them takes MOVE_MS, not the whole pause. */
 const GAP_MS = 450;
 const MOVE_MS = 100;
@@ -54,6 +78,48 @@ interface Sample {
 }
 
 const blank = (): Sample => ({ t: 0, x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, pitch: 0, roll: 0, steer: 0, mode: 0, pose: 0, flags: 0, vehicle: 0, color: 0, damage: 0 });
+
+/** One ragdoll sample (protocol readRagTail: com xyz, quaternion xyzw, limbs) on the receiver's timeline. */
+interface RagSample { t: number; f: Float32Array }
+const POSE_DOWN = POSES.indexOf('down');
+
+/**
+ * Carrying on along the last motion while the next frame is late, and the blend when it comes. The extrapolation in
+ * use is remembered; when the drawing goes back to between two frames, or on from a newer one, the difference between
+ * where the old guess has them now and where the news has them is kept as an offset that fades (BLEND_MS).
+ */
+class Late {
+  on = false;
+  t = 0; x = 0; y = 0; z = 0; vx = 0; vy = 0; vz = 0; g = 0; cap = 0;
+  ox = 0; oy = 0; oz = 0;
+  /** Where the remembered guess puts them at rt. */
+  private at(rt: number, o: { x: number; y: number; z: number }): void {
+    const k = Math.min(Math.max(0, rt - this.t), this.cap) / 1000;
+    o.x = this.x + this.vx * k; o.z = this.z + this.vz * k; o.y = this.y + this.vy * k - 0.5 * this.g * k * k;
+  }
+  private readonly p = { x: 0, y: 0, z: 0 };
+  /**
+   * This frame's drawing: (x, y, z) at rt, and whether it is a guess from base time `t0` (else -1). The offset is
+   * brought up to date; add ox, oy, oz to what is drawn.
+   */
+  step(rt: number, dt: number, x: number, y: number, z: number, t0: number): void {
+    if (this.on && t0 !== this.t) {
+      this.at(rt, this.p);
+      const ex = this.p.x - x, ey = this.p.y - y, ez = this.p.z - z;
+      if (Math.abs(ex) + Math.abs(ey) + Math.abs(ez) < BLEND_MAX) { this.ox += ex; this.oy += ey; this.oz += ez; }
+      this.on = false;
+    }
+    const f = Math.exp(-dt * 1000 / BLEND_MS);
+    this.ox *= f; this.oy *= f; this.oz *= f;
+    if (Math.abs(this.ox) + Math.abs(this.oy) + Math.abs(this.oz) > BLEND_MAX) this.reset();
+  }
+  /** A guess is being drawn, from base time t0 along (vx, vy, vz) (and gravity g) for cap ms at most. */
+  guess(t0: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, g: number, cap: number): void {
+    this.on = true; this.t = t0; this.x = x; this.y = y; this.z = z; this.vx = vx; this.vy = vy; this.vz = vz; this.g = g; this.cap = cap;
+  }
+  /** Taken at once from here on (a teleport, a change of mode). */
+  reset(): void { this.on = false; this.ox = this.oy = this.oz = 0; }
+}
 
 /** The same person in every browser: the look is made from the id and the name alone. */
 function lookFor(game: Game, id: number, name: readonly number[]): Look {
@@ -281,12 +347,116 @@ export class Remote {
     if (this.person) { this.game.people.remove(this.person); this.person = null; }
   }
 
-  /** A state frame from this player. now: this browser's clock, ms. */
-  /** Their own ragdoll, as their browser last sent it (protocol readRagTail), and when. */
-  private readonly rag = new Float32Array(RAG_FLOATS);
-  private ragAt = -1e9;
+  /**
+   * Their own ragdoll, as their browser sends it (protocol readRagTail) with a state frame: kept on the same timeline
+   * as the frames (pushT, the frame just pushed), so it is drawn INTERP_MS back like the rest of them. ragEnd: the
+   * time of the first frame after a flight that came without one (the flight is over there).
+   */
+  private readonly ragBuf: RagSample[] = [];
+  private ragN = 0;
+  private ragEnd = Infinity;
+  private ragGot = -1e9;
+  private pushT = -1;
   private readonly ragQ = new THREE.Quaternion();
-  pushRag(r: Float32Array, now: number): void { this.rag.set(r); this.ragAt = now; }
+  private readonly ragQ2 = new THREE.Quaternion();
+  private readonly ragL = new Float32Array(RAG_FLOATS - 7);
+  private readonly rp = { x: 0, y: 0, z: 0 };
+  private readonly late = new Late();
+  private readonly ragLate = new Late();
+  /** A jump the frames say really happened (push): taken at once, not blended. */
+  private jumped = false;
+  private lastMode = -1;
+  /** Shown knocked down here ahead of their own frames (predictKnock), until this time (ms). */
+  private knockUntil = 0;
+  /** Flying here from this player's car ahead of their own frames (predictCar): since when, and no other until hitBlock. */
+  private predRag = false;
+  private predAt = 0;
+  private hitBlock = 0;
+  /** Where the flight shown here ended against where their frames have them, fading (SETTLE_MS). */
+  private sx = 0; private sz = 0;
+  /** Knocks shown here ahead of their own frames, and how many their frames then confirmed (for the tests). */
+  predicted = 0;
+  confirmed = 0;
+
+  pushRag(r: Float32Array, now: number): void {
+    const t = this.pushT;
+    if (t < 0) return;
+    // A new flight after one that had ended: the old one's samples go.
+    if (this.ragEnd < t) this.ragN = 0;
+    this.ragEnd = Infinity;
+    this.ragGot = now;
+    const b = this.ragBuf;
+    let s: RagSample;
+    if (this.ragN < RAG_KEEP) { s = b[this.ragN] ?? (b[this.ragN] = { t: 0, f: new Float32Array(RAG_FLOATS) }); this.ragN++; }
+    else { s = b.shift() as RagSample; b.push(s); }
+    s.t = t; s.f.set(r);
+  }
+
+  /** Is their ragdoll's flight on the timeline at rt? Puts it in rp, ragQ and ragL; -2 none, -1 between samples, else a guess from that time. */
+  private ragFrame(rt: number, dt: number): number {
+    const n = this.ragN, b = this.ragBuf, p = this.rp;
+    const over = (): number => { this.ragN = 0; this.ragEnd = Infinity; this.ragLate.reset(); return -2; };
+    if (n === 0) return -2;
+    if (rt >= this.ragEnd) return over();
+    if (rt < b[0].t) return -2;
+    const last = b[n - 1];
+    let t0 = -1;
+    if (rt >= last.t) {
+      if (rt - last.t > RAG_LOST_MS) return over();
+      // Late: on along the last motion, still falling (unless the flight is known to be over, when it waits there).
+      const f = last.f, prev = n > 1 ? b[n - 2] : null, span = prev ? (last.t - prev.t) / 1000 : 0;
+      let vx = 0, vy = 0, vz = 0, g = 0;
+      if (prev && span > 0.03 && this.ragEnd === Infinity) {
+        vx = (f[0] - prev.f[0]) / span; vy = (f[1] - prev.f[1]) / span; vz = (f[2] - prev.f[2]) / span;
+        const sp = Math.hypot(vx, vy, vz);
+        if (sp > 30) { vx *= 30 / sp; vy *= 30 / sp; vz *= 30 / sp; }
+        g = RAG_G;
+      }
+      const k = Math.min(rt - last.t, RAG_EXTRAP_MS) / 1000;
+      p.x = f[0] + vx * k; p.z = f[2] + vz * k; p.y = f[1] + vy * k - 0.5 * g * k * k;
+      this.ragQ.set(f[3], f[4], f[5], f[6]);
+      this.ragL.set(f.subarray(7));
+      this.ragLate.step(rt, dt, p.x, p.y, p.z, last.t);
+      this.ragLate.guess(last.t, f[0], f[1], f[2], vx, vy, vz, g, RAG_EXTRAP_MS);
+      t0 = last.t;
+    } else {
+      let i = n - 2;
+      while (i > 0 && b[i].t > rt) i--;
+      const a = b[i].f, c = b[i + 1].f, k = clamp((rt - b[i].t) / Math.max(1, b[i + 1].t - b[i].t), 0, 1);
+      p.x = a[0] + (c[0] - a[0]) * k; p.y = a[1] + (c[1] - a[1]) * k; p.z = a[2] + (c[2] - a[2]) * k;
+      this.ragQ.set(a[3], a[4], a[5], a[6]).slerp(this.ragQ2.set(c[3], c[4], c[5], c[6]), k);
+      for (let j = 0; j < this.ragL.length; j++) this.ragL[j] = a[7 + j] + (c[7 + j] - a[7 + j]) * k;
+      this.ragLate.step(rt, dt, p.x, p.y, p.z, -1);
+    }
+    const L = this.ragLate;
+    p.x += L.ox; p.y += L.oy; p.z += L.oz;
+    p.y = Math.max(p.y, groundAt(p.x, p.z) + 0.1);
+    return t0;
+  }
+
+  /** This player's fist found them (fight.ts): shown going down here at once; their own frames confirm it a round trip later. */
+  predictKnock(now: number): void {
+    if (!this.person || this.kind || this.dead || this.paused || this.mode === PlayerMode.Passenger || this.mode === PlayerMode.Swimming) return;
+    if (this.knockUntil <= now) this.predicted++;
+    this.knockUntil = now + PREDICT_MS;
+  }
+
+  /**
+   * This player's car has run into them as drawn here (fight.ts, the same rule as Player.update's on their screen):
+   * they fly from here at once, by this screen's own sums, instead of a round trip later from wherever the car has got
+   * to by then. Their own flight is not drawn over it; once this one lands they are blended to where their frames have them.
+   */
+  predictCar(v: Vehicle, now: number): boolean {
+    const per = this.person, rags = this.game.people.rag;
+    if (!per || !per.visible || this.kind || this.dead || this.paused || this.predRag || now < this.hitBlock) return false;
+    // (Lying down already, as Player.update has it: a car that reaches her then does not throw her.)
+    if (this.mode === PlayerMode.Passenger || this.mode === PlayerMode.Swimming || this.pose === 'down' || rags.flying(per)) return false;
+    if (!rags.hitByCar(per, v.vx, v.vz, { always: true, silly: false })) return false;
+    this.predRag = true; this.predAt = now; this.hitBlock = now + 1500;
+    this.predicted++;
+    return true;
+  }
+
 
   push(s: PlayerState, now: number): void {
     // Unwrap the sender's 16 bit clock with the time that passed here, then keep the smallest lag seen: a frame that
@@ -298,7 +468,7 @@ export class Remote {
       let t = guess - ((guess - s.t) % 65536 + 65536) % 65536;
       if (guess - t > 32768) t += 65536;
       // Out of order or a duplicate: the newer one is already in.
-      if (t <= this.sendT) return;
+      if (t <= this.sendT) { this.pushT = -1; return; }
       this.sendT = t;
       // The lag estimate may only creep up, so one fast frame does not make every later one look late for ever.
       this.offset = Math.min(this.offset + 0.02 * (now - this.lastArrive), now - t);
@@ -312,7 +482,7 @@ export class Remote {
       const d = Math.hypot(s.x - prev.x, s.y - prev.y, s.z - prev.z), dt = Math.max(0.05, (t - prev.t) / 1000);
       const sp = Math.max(Math.hypot(s.vx, s.vz), Math.hypot(prev.vx, prev.vz));
       // Further than their speed explains (a teleport, a respawn): take it at once.
-      if (d > 6 + sp * Math.min(dt, 1) * 2) buf.length = 0;
+      if (d > 6 + sp * Math.min(dt, 1) * 2) { buf.length = 0; this.jumped = true; }
       else if (t - prev.t > GAP_MS) {
         // They stood still (nothing is sent then) and have set off again: the move starts now, not back then.
         const hold = buf.length >= KEEP ? (buf.shift() as Sample) : blank();
@@ -326,6 +496,9 @@ export class Remote {
     a.pitch = s.pitch; a.roll = s.roll; a.steer = s.steer;
     a.mode = s.mode; a.pose = s.pose; a.flags = s.flags; a.vehicle = s.vehicle; a.color = s.color; a.damage = s.damage;
     buf.push(a);
+    // (A ragdoll tail, if this frame has one, follows at once: pushRag. Without one, a flight has ended here.)
+    this.pushT = t;
+    if (this.ragN > 0 && this.ragEnd === Infinity) this.ragEnd = t;
     const paused = (s.flags & PlayerFlag.Paused) !== 0;
     if (paused !== this.paused) { this.paused = paused; this.paintTag(); }
     // The horn is a flag in the state frame; each time it goes on is one to be heard.
@@ -335,32 +508,43 @@ export class Remote {
     this.seen = true;
   }
 
-  /** Where they are at `now - INTERP_MS`, into this.cur. */
-  private sample(now: number): void {
+  /** Where they are at `now - INTERP_MS`, into this.cur, with what late frames changed blended out (Late). */
+  private sample(now: number, dt: number): void {
+    const t0 = this.sampleRaw(now), c = this.cur, L = this.late;
+    if (this.jumped || c.mode !== this.lastMode) { L.reset(); this.jumped = false; }
+    this.lastMode = c.mode;
+    L.step(now - INTERP_MS, dt, c.x, c.y, c.z, t0);
+    if (t0 >= 0) { const last = this.buf[this.buf.length - 1]; L.guess(t0, last.x, last.y, last.z, last.vx, 0, last.vz, 0, EXTRAP_MS); }
+    c.x += L.ox; c.y += L.oy; c.z += L.oz;
+  }
+
+  /** The same, as the frames have it: returns the time of the frame carried on from when the next is late, else -1. */
+  private sampleRaw(now: number): number {
     const buf = this.buf, c = this.cur, rt = now - INTERP_MS, n = buf.length;
     const last = buf[n - 1];
     if (rt >= last.t) {
       Object.assign(c, last);
       const k = Math.min(rt - last.t, EXTRAP_MS) / 1000;
       c.x += last.vx * k; c.z += last.vz * k;
-      return;
+      return last.t;
     }
     let i = n - 2;
     while (i > 0 && buf[i].t > rt) i--;
     const a = buf[Math.max(i, 0)], b = buf[Math.max(i, 0) + 1] ?? a;
-    if (rt <= a.t || b === a) { Object.assign(c, a); return; }
+    if (rt <= a.t || b === a) { Object.assign(c, a); return -1; }
     const k = (rt - a.t) / (b.t - a.t);
     // What they are (on foot, in which car) is the earlier frame's until the later one is reached.
     Object.assign(c, k < 0.5 ? a : b);
     // Into or out of a seat in somebody's car: no sliding between the two. A seated passenger's frames are few (where
     // they sit follows from the car), so the earlier one can be far back down the road, and the halfway point between
     // it and where they got out (or were thrown out) is anywhere: through the car, often.
-    if ((a.mode === PlayerMode.Passenger) !== (b.mode === PlayerMode.Passenger)) return;
+    if ((a.mode === PlayerMode.Passenger) !== (b.mode === PlayerMode.Passenger)) return -1;
     c.x = a.x + (b.x - a.x) * k; c.y = a.y + (b.y - a.y) * k; c.z = a.z + (b.z - a.z) * k;
     c.yaw = a.yaw + angleDiff(a.yaw, b.yaw) * k;
     c.vx = a.vx + (b.vx - a.vx) * k; c.vz = a.vz + (b.vz - a.vz) * k;
     c.pitch = a.pitch + (b.pitch - a.pitch) * k; c.roll = a.roll + (b.roll - a.roll) * k;
     c.steer = a.steer + (b.steer - a.steer) * k;
+    return -1;
   }
 
   /** Once a frame: smooth, then put the person or the car and the name tag where they belong. */
@@ -369,7 +553,7 @@ export class Remote {
     // The people and the cars were drawn earlier in this step, from what the last one left here (game.systems run
     // after them). The tag goes where they were drawn, not where they will be next, or it runs ahead of its owner.
     if (this.placed) this.tag(eye, night);
-    this.sample(now);
+    this.sample(now, dt);
     const c = this.cur, g = this.game;
     this.x = c.x; this.y = c.y; this.z = c.z; this.h = c.yaw;
     this.mode = c.mode;
@@ -390,6 +574,7 @@ export class Remote {
     const per = this.person;
     let top: number;
     if (kind) {
+      this.predRag = false; this.knockUntil = 0; this.sx = this.sz = 0;
       // (Another kind, or a whole car where a burnt out one was shown: another car.)
       if (this.car && (this.car.spec.kind !== kind || (this.car.wreck && c.damage < DAMAGE_WRECK))) { this.drop(); }
       if (kind === 'train') {
@@ -439,23 +624,57 @@ export class Remote {
       if (this.car) { this.drop(); }
       this.damage = 0;
       per.visible = true;
-      per.x = c.x; per.y = c.y; per.z = c.z; per.h = c.yaw;
-      per.pose = this.pose;
-      // Flying as a ragdoll on their screen: the same body here, smoothed toward what they send.
-      const rags = g.people.rag;
-      if (now - this.ragAt < 350 && rags.remote(per)) {
-        const r = this.rag;
-        this.ragQ.set(r[3], r[4], r[5], r[6]);
-        rags.setRemote(per, r[0], r[1], r[2], this.ragQ, r.subarray(7), dt);
-      } else if (rags.flying(per)) rags.drop(per);
-      per.bench = (c.flags & PlayerFlag.Bench) !== 0;
-      per.speed = this.speed;
-      // (A swimmer treads water upright with the feet far below the surface, so the head is where it would be standing.)
-      top = this.pose === 'down' ? 0.9 : this.pose === 'sit' ? 1.6 : 1.82 * per.look.height + 0.3;
+      const rags = g.people.rag, rt = now - INTERP_MS;
+      if (this.predRag && this.predicting(per, rt, now, dt)) {
+        // Flying (or lying where the flight ended) by this screen's own sums: see predictCar.
+        this.x = per.x; this.y = per.y; this.z = per.z;
+        this.pose = 'down';
+        top = 0.9;
+      } else {
+        // Where a flight shown here ahead of their frames ended, blended into where they are.
+        const f = Math.exp(-dt * 1000 / SETTLE_MS);
+        this.sx *= f; this.sz *= f;
+        per.x = c.x + this.sx; per.y = c.y; per.z = c.z + this.sz; per.h = c.yaw;
+        this.x = per.x; this.z = per.z;
+        // Knocked down by this player's fist: down here until their own frames say so (or long enough that they never will).
+        if (this.knockUntil > now) {
+          if (c.pose === POSE_DOWN) { this.knockUntil = 0; this.confirmed++; } else this.pose = 'down';
+        }
+        per.pose = this.pose;
+        // Flying as a ragdoll on their screen: the same body here, on the same timeline as the rest of them.
+        if (this.ragFrame(rt, dt) > -2 && rags.remote(per)) {
+          const p = this.rp;
+          rags.setRemote(per, p.x, p.y, p.z, this.ragQ, this.ragL, dt, true);
+        } else if (rags.flying(per)) rags.drop(per);
+        per.bench = (c.flags & PlayerFlag.Bench) !== 0;
+        per.speed = this.pose === 'down' ? 0 : this.speed;
+        // (A swimmer treads water upright with the feet far below the surface, so the head is where it would be standing.)
+        top = this.pose === 'down' ? 0.9 : this.pose === 'sit' ? 1.6 : 1.82 * per.look.height + 0.3;
+      }
     }
 
     this.top = top;
     if (!this.placed) { this.placed = true; this.tag(eye, night); }
+  }
+
+  /**
+   * The flight from this player's car (predictCar): true while it is this screen's to draw, flying or lying where it
+   * landed until their own flight is over on the timeline (or has had time to begin and never did). Then their frames
+   * take over from where the body lies, blended (sx, sz).
+   */
+  private predicting(per: Person, rt: number, now: number, dt: number): boolean {
+    const rags = this.game.people.rag;
+    // (Their own flight's samples are kept moving along the timeline, not drawn.)
+    const theirs = this.ragFrame(rt, dt) > -2;
+    if (rags.simulated(per)) return true;
+    const since = now - this.predAt;
+    const wait = theirs || (this.ragGot < this.predAt && since < PREDICT_RAG_MS);
+    if (wait && since < PREDICT_RAG_MS + 4000) { per.pose = 'down'; per.speed = 0; return true; }
+    this.predRag = false;
+    if (this.ragGot >= this.predAt) this.confirmed++;
+    const c = this.cur, ex = per.x - c.x, ez = per.z - c.z;
+    if (Math.abs(ex) + Math.abs(ez) < 10) { this.sx = ex; this.sz = ez; }
+    return false;
   }
 
   private readonly seat = new THREE.Vector3();

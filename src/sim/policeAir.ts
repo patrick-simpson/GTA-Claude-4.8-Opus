@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { Game } from '../core/game';
 import { TAU, clamp, damp } from '../core/util';
 import { groundAt } from '../world/plan';
+import { drawOnce } from '../core/warmup';
 
 function glowTexture(): THREE.Texture {
   const c = document.createElement('canvas');
@@ -42,6 +43,8 @@ export class Beacons {
     this.mats = [mk(0xff2a1a), mk(0x2a62ff)];
     // Past 1 so the bloom pass picks the bar up as a light, not as paint.
     for (const m of this.mats) m.color.multiplyScalar(2.2);
+    // Drawn once at start-up: the first cruiser to turn its lights on used to freeze the screen for 130-160 ms (warmup.ts).
+    for (const m of this.mats) { const s = new THREE.Sprite(m); s.renderOrder = 5; drawOnce(s); }
   }
 
   begin(): void { this.used = 0; }

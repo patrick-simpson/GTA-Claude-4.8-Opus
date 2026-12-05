@@ -66,6 +66,8 @@ import { encodeLook, myLook, onMyLook } from '../game/looks';
 import { emoteOf } from '../ent/character';
 
 const SEND_MS = 1000 / SEND_HZ;
+/** A state frame that says she fell (or got up) goes at most this soon after the one before, ms. */
+const URGENT_MS = 30;
 /** The fewest ms between two things said by this player. */
 export const SAY_GAP_MS = 2000;
 /** Stage 4, step 5: with others in town, no pausing while wanted at this level or more... */
@@ -139,6 +141,8 @@ export class Net {
   /** Look frames sent and received, for the tests. */
   looksSent = 0; looksGot = 0;
   private stateAt = 0;
+  /** Whether the last state frame sent had her down or flying (pump). */
+  private sentFell = false;
   private anyAt = 0;
   private perfAt = 0;
   private sayAt = -1e9;
@@ -537,16 +541,21 @@ export class Net {
     if (c.status !== 'online' || (this.remotes.size === 0 && !this.isBot)) return;
     const state = this.game.state;
     // Nobody is shown to the others while still on the title card.
-    if ((state === 'play' || state === 'paused') && now - this.stateAt >= SEND_MS - 4) {
+    // Knocked down, thrown, or up again: sent at once, not up to a tenth of a second later (the others see her react to a
+    // blow a round trip after it landed as it is; tools/net/hitlag.mjs). Once per change, so it adds a frame per blow.
+    const per = this.game.player.person, fell = per.pose === 'down' || this.game.people.rag.flying(per);
+    const urgent = fell !== this.sentFell && now - this.stateAt >= URGENT_MS;
+    if ((state === 'play' || state === 'paused') && (now - this.stateAt >= SEND_MS - 4 || urgent)) {
       this.gather(now);
       const dmg = this.gatherDamage();
       if (dmg && this.damageChanged()) this.force = true;
-      if (this.force || this.changed() || this.game.people.rag.flying(this.game.player.person)) {
+      if (this.force || urgent || this.changed() || this.game.people.rag.flying(this.game.player.person)) {
         const rag = this.game.people.rag.sample(this.game.player.person, this.ragOut);
         if (rag) { encodePlayerState(this.out, this.outRag); writeRagTail(this.outRag, this.out, this.ragOut); }
         else if (dmg) { encodePlayerState(this.out, this.outDmg); writeDmgTail(this.outDmg, this.dmgNow); this.dmgSent.set(this.dmgNow); }
         if (c.send(rag ? this.outRag : dmg ? this.outDmg : encodePlayerState(this.out, this.outBuf))) {
           Object.assign(this.last, this.out);
+          this.sentFell = fell;
           this.force = false;
           this.stateAt = this.anyAt = now;
           this.statesSent++;

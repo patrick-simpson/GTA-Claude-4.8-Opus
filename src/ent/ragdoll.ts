@@ -171,6 +171,12 @@ export class Ragdolls {
     return false;
   }
 
+  /** True while this person's body is a ragdoll simulated here (not one shown from another player's frames). */
+  simulated(p: Person): boolean {
+    for (const r of this.list) if (r.p === p) return !r.remote;
+    return false;
+  }
+
   /** Is there room, and are they near enough the camera to be worth it? */
   canTake(p: Person, always = false): boolean {
     if (this.flying(p)) return true;
@@ -290,11 +296,15 @@ export class Ragdolls {
     return true;
   }
 
-  /** Remote pose: centre of mass, orientation, a few limb angles; smoothed toward. */
-  setRemote(p: Person, x: number, y: number, z: number, q: THREE.Quaternion, limbs: ArrayLike<number> | null, dt: number): void {
+  /**
+   * Remote pose: centre of mass, orientation, a few limb angles; smoothed toward, or (exact) taken as it is: net/remote.ts
+   * interpolates its samples on the frames' timeline and blends out late news itself, and smoothing on top of that only
+   * left the body a fifth of a second behind its own flight.
+   */
+  setRemote(p: Person, x: number, y: number, z: number, q: THREE.Quaternion, limbs: ArrayLike<number> | null, dt: number, exact = false): void {
     const r = this.list.find((o) => o.p === p);
     if (!r) return;
-    const a = 1 - Math.exp(-14 * dt);
+    const a = exact ? 1 : 1 - Math.exp(-14 * dt);
     // The first sample is taken as it is: smoothing toward it from where the body stood (a seat in a car, say) would
     // slide it through whatever was in between.
     if (r.t === 0 || Math.abs(r.x - x) + Math.abs(r.y - y) + Math.abs(r.z - z) > 8) { r.x = x; r.y = y; r.z = z; r.q.copy(q); }

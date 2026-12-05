@@ -37,6 +37,8 @@ import { clamp, damp } from '../core/util';
 import type { Aimable } from '../ent/character';
 import { CAR_SHARE, ROCKET_G, WEAPONS, makeGun, makeRocket, type WeaponsNet } from '../ent/weapons';
 import { WATER_Y, groundAt } from '../world/plan';
+import { isBoatKind } from '../ent/vehicleSpecs';
+import { drawOnce } from '../core/warmup';
 import {
   CarClass, FIRE_HZ, FIRE_MAX_HITS, FIRE_MAX_SHOTS, HELD_MASK, HELD_SHIFT, HitFlag, PlayerEvent, ShotEnd, ToHostKind, VITAL_HZ,
   decodeBlast, decodeCarShot, decodeFire, decodeRocket, decodeVital, encodeBlast, encodeCarShot, encodeFire, encodeRocket, encodeVital,
@@ -131,7 +133,12 @@ export class TownFight implements WeaponsNet {
   /** Stage 4, step 5 (crew.ts): is this player on this browser's crew? Their blasts then hurt its held cars. */
   crewMate: ((id: number) => boolean) | null = null;
 
-  constructor(private readonly game: Game, private readonly conn: Connection, private readonly remotes: Map<number, Remote>, private readonly shared: SharedTraffic, private readonly parked: TownCars) {}
+  constructor(private readonly game: Game, private readonly conn: Connection, private readonly remotes: Map<number, Remote>, private readonly shared: SharedTraffic, private readonly parked: TownCars) {
+    // The others' weapons (and the player's own, which share their materials) drawn once at start-up, so the first gun
+    // raised in town is not a 100-300 ms freeze on every screen that sees it (core/warmup.ts drawOnce).
+    for (const w of WEAPONS) { const g = makeGun(w.id); if (g) drawOnce(g); }
+    drawOnce(makeRocket());
+  }
 
   private get on(): boolean { return this.conn.status === 'online' && this.remotes.size > 0; }
 
@@ -171,6 +178,8 @@ export class TownFight implements WeaponsNet {
     // (In their pause menu: the round stops at them and nothing is claimed. Their own browser would refuse it anyway.)
     if (r.paused) { this.stats.pausedSpared++; return true; }
     this.claim(r.id, dmg, dx, dz, fist ? HitFlag.Fist : 0);
+    // A fist puts them down on their own screen (claimed): shown here at once rather than a round trip later.
+    if (fist) r.predictKnock(this.game.frameTime());
     return true;
   }
 
@@ -483,6 +492,7 @@ export class TownFight implements WeaponsNet {
       this.wasDead = p.health <= 0;
     } else {
       this.flush(now);
+      this.runDown(now);
       // This player's own health, told when another player took some of it, at the end, and on getting up again.
       const hp = p.health;
       if (hp <= 0 && !this.wasDead) {
@@ -505,6 +515,36 @@ export class TownFight implements WeaponsNet {
     // (Somebody who has only ever raised a weapon, never fired: their arm starts here.)
     for (const r of this.remotes.values()) if (r.seen && (r.flags & HELD_MASK) !== 0 && !this.arms.has(r.id)) this.arm(r.id);
     this.fly(dt);
+  }
+
+  /**
+   * A player's car running into another player as drawn here: this player's own, or a third player's (a ghost here).
+   * The one run down decides on their own screen (the car is solid there and Player.update's rule knocks them over,
+   * with no message), but that is a round trip away: by the time their flight came back here the car had driven on
+   * through where they stood. So the same rule starts the flight at once on this screen (Remote.predictCar); their own
+   * frames take over once it lands.
+   */
+  private runDown(now: number): void {
+    const own = this.game.player.vehicle;
+    if (own) this.runDownBy(own, now);
+    for (const r of this.remotes.values()) { const v = r.vehicle; if (v && r.kind !== null) this.runDownBy(v, now); }
+  }
+
+  private runDownBy(v: Vehicle, now: number): void {
+    if (isBoatKind(v.spec.kind) || v.spec.kind === 'train' || v.wreck) return;
+    const sp = Math.hypot(v.vx, v.vz);
+    if (sp <= 4) return;
+    const sh = Math.sin(v.h), ch = Math.cos(v.h);
+    for (const r of this.remotes.values()) {
+      const p = r.body;
+      if (!p || !p.visible || r.kind !== null || r.paused || r.dead) continue;
+      const dx = p.x - v.x, dz = p.z - v.z;
+      if (dx > 12 || dx < -12 || dz > 12 || dz < -12 || Math.abs(p.y - v.y) > 1.8) continue;
+      if (Math.abs(dx * sh + dz * ch) >= v.hl + 0.3 || Math.abs(-dx * ch + dz * sh) >= v.hw + 0.3) continue;
+      // (Player.update: only the car's own speed toward her counts.)
+      const l = Math.hypot(dx, dz) || 1;
+      if ((v.vx * dx + v.vz * dz) / l > 4) r.predictCar(v, now);
+    }
   }
 
   /** The weapon in another player's hand, and the arm that holds it. */

@@ -408,6 +408,11 @@ export class Fx {
     this.A = new Pool(capA, mat(false), 20);
     this.B = new Pool(capB, mat(true), 21);
     game.scene.add(this.A.mesh, this.B.mesh);
+    // The first draw of each pool costs ANGLE on D3D11 (every Windows Chrome) 150-250 ms of the main thread however warm
+    // its program is (core/warmup.ts): the executable for this vertex layout and target is made then. Pool B (sparks,
+    // flashes) was first drawn at the first gunshot or crash seen, on every screen in town at once (tools/net/hitlag.mjs).
+    // One invisible particle in each, far under the town, puts that first draw behind the title card instead.
+    for (const P of [this.A, this.B]) P.add(0, -900, 0, 0, 0, 0, 0.4, 0.01, 0.01, 0, 0, 0, 0);
 
     const lightV = this.uni.uLightV.value as THREE.Vector3, res = this.uni.uRes.value as THREE.Vector2, nf = this.uni.uNearFar.value as THREE.Vector2;
     // Uniforms that depend on the camera of the pass actually being drawn.
