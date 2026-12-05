@@ -260,6 +260,16 @@ export class Casino {
       lod.addLevel(mesh, this.low ? 0 : level === 0 ? 0 : level === 1 ? NEAR1 : NEAR2);
     }
     place(lod); this.group.add(lod);
+    // Phones: cs_2 leaves out the lot lamps and the entrance posts that Casino.solid() makes solid; plain stand-ins here.
+    if (this.low) {
+      const parts: THREE.BufferGeometry[] = [];
+      const add = (w: number, h: number, d: number, x: number, y: number, z: number) => parts.push(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z));
+      for (const [lx, lz] of CS.LAMPS) { add(0.6, 0.6, 0.6, lx, 0, lz); add(0.22, 8.4, 0.22, lx, 0.6, lz); add(2.4, 0.2, 0.4, lx, 8.8, lz); }
+      for (const cx of [-16, 16]) for (const sx of [-2.75, 2.75]) add(0.6, 7, 0.6, cx + sx, 0, -1.7);
+      const sg = mergeGeometries(parts);
+      for (const g of parts) g.dispose();
+      if (sg) { const m = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ color: 0x3a3634, roughness: 0.5, metalness: 0.5 })); m.name = 'casino-lowposts'; place(m); this.group.add(m); }
+    }
     const lg = geo.get('cs_lot');
     if (lg) {
       const lm = lodgeMaterial(3, null, true);

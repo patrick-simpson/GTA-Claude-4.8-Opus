@@ -101,8 +101,9 @@ export class SpeedScanInterior {
     this.lobby.name = 'speedscan-lobby'; this.office.name = 'speedscan-office'; this.roof.name = 'speedscan-roof';
     this.roof.add(this.roofCars);
     const col = game.col;
-    for (const [x0, x1, z0, z1, y0, y1] of towerBoxes()) col.addBox(this.ox + x0, this.oz + z0, this.ox + x1, this.oz + z1, y1, y0);
-    if (this.low || new URLSearchParams(location.search).get('hq') === '0') {
+    const shut = this.low || new URLSearchParams(location.search).get('hq') === '0';
+    for (const [x0, x1, z0, z1, y0, y1] of towerBoxes(shut)) col.addBox(this.ox + x0, this.oz + z0, this.ox + x1, this.oz + z1, y1, y0);
+    if (shut) {
       // No interior on phones: the podium is solid where the lobby is, and so is the lantern.
       col.addBox(this.ox - 31, this.oz - 14, this.ox + 31, this.oz + 10, 20, 0);
       col.addBox(this.ox - 22, this.oz - 27, this.ox + 22, this.oz - 3, 348, 322);

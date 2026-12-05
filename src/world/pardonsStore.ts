@@ -189,6 +189,22 @@ export class PardonsStore {
     const col = this.game.col, Y = this.Y;
     const box = (x0: number, z0: number, x1: number, z1: number, y1: number, y0 = -1) => { const r = pdRect(x0, z0, x1, z1); col.addBox(r.x0, r.z0, r.x1, r.z1, Y + y1, Y + y0); };
     const { SW, SD, SH, SEW, SBZ, SEH, SCH } = PD;
+    const lot = (): void => {
+      // The lot: lamp bases, corrals, the road sign's posts.
+      for (const [lx, lz] of LOT_LAMPS) col.addBoxC(lx, lz, 0.7, 0.7, Y + 0.7, Y - 1);
+      for (const q of CORRALS) col.addBoxC(q.x, q.z, 6.1, 1.4, Y + 1.05, Y - 1);
+      for (const s of [-1.7, 1.7]) col.addBoxC(ROAD_SIGN.x, ROAD_SIGN.z + s, 0.6, 0.6, Y + 9.4, Y - 1);
+      col.addBoxC(ROAD_SIGN.x, ROAD_SIGN.z, 1.2, 5.8, Y + 0.6, Y - 1);
+    };
+    if (this.low) {
+      // Phones draw pd_far alone (a closed box, the storefront a dark panel) and lowLot()'s stand-ins: solid as drawn,
+      // no walk-in shell with nothing inside it.
+      box(0, -SD - 0.1, SW, 0.1, SH);
+      box(0, -2, SEW, SBZ + 0.05, SEH);
+      box(ANNEX.x0, -SD - ANNEX.d, ANNEX.x1, -SD + 0.1, ANNEX.h);
+      lot();
+      return;
+    }
     box(0, -SD - 0.1, SW, -SD + 0.3, SH);
     box(SW - 0.3, -SD, SW + 0.1, 0.1, SH);
     box(-0.1, -SD, 0.3, SBZ + 0.05, SEH);
@@ -207,11 +223,29 @@ export class PardonsStore {
     box(FLAG.x - 0.12, FLAG.z - 0.12, FLAG.x + 0.12, FLAG.z + 0.12, FLAG.h);
     box(1.0, -6.45, 7.05, -5.55, 1.1); box(6.2, -9.0, 7.0, -6.4, 1.05);
     for (let k = 0; k < 11; k++) { const bx = 1.1 + k * 2.08; box(bx - 0.16, SBZ + 3.54, bx + 0.16, SBZ + 3.86, 1.16); }
-    // The lot: lamp bases, corrals, the road sign's posts.
-    for (const [lx, lz] of LOT_LAMPS) col.addBoxC(lx, lz, 0.7, 0.7, Y + 0.7, Y - 1);
-    for (const q of CORRALS) col.addBoxC(q.x, q.z, 6.1, 1.4, Y + 1.05, Y - 1);
-    for (const s of [-1.7, 1.7]) col.addBoxC(ROAD_SIGN.x, ROAD_SIGN.z + s, 0.6, 0.6, Y + 9.4, Y - 1);
-    col.addBoxC(ROAD_SIGN.x, ROAD_SIGN.z, 1.2, 5.8, Y + 0.6, Y - 1);
+    lot();
+  }
+
+  /** Phones: plain stand-ins for what pardons.glb would bring and the lot's solids stand for (lamps, corrals, the road sign, the annex). */
+  private lowLot(): void {
+    const Y = this.Y, parts: THREE.BufferGeometry[] = [];
+    const add = (w: number, h: number, d: number, x: number, y: number, z: number, m?: THREE.Matrix4) => {
+      const g = new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
+      if (m) g.applyMatrix4(m);
+      parts.push(g);
+    };
+    for (const [lx, lz] of LOT_LAMPS) { add(0.7, 0.7, 0.7, lx, Y, lz); add(0.2, 8.3, 0.2, lx, Y + 0.7, lz); add(1.4, 0.25, 0.5, lx, Y + 8.8, lz); }
+    for (const q of CORRALS) for (const dz of [-0.62, 0.62]) { add(6.1, 0.08, 0.08, q.x, Y + 0.97, q.z + dz); add(6.1, 0.08, 0.08, q.x, Y + 0.45, q.z + dz); for (const dx of [-3, 0, 3]) add(0.08, 1.05, 0.08, q.x + dx, Y, q.z + dz); }
+    for (const q of CORRALS) add(0.08, 1.05, 1.32, q.x - 3 * q.open, Y, q.z);
+    for (const s of [-1.7, 1.7]) add(0.3, 9.4, 0.3, ROAD_SIGN.x, Y, ROAD_SIGN.z + s);
+    add(1.2, 0.6, 5.8, ROAD_SIGN.x, Y, ROAD_SIGN.z); add(0.35, 3.2, 5.4, ROAD_SIGN.x, Y + 6, ROAD_SIGN.z);
+    add(ANNEX.x1 - ANNEX.x0, ANNEX.h, ANNEX.d, (ANNEX.x0 + ANNEX.x1) / 2, 0, -PD.SD - ANNEX.d / 2, this.M);
+    const geo = mergeGeometries(parts.map((g) => g.toNonIndexed()));
+    for (const g of parts) g.dispose();
+    if (!geo) return;
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x8d8f8c, roughness: 0.7, metalness: 0.2 }));
+    mesh.name = 'pd_lowlot'; mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+    this.group.add(mesh);
   }
 
   /** Asphalt over the block, yellow stall lines, curbed islands at the row ends, aprons over the walks at the driveways. */
@@ -345,7 +379,7 @@ export class PardonsStore {
       into.add(mesh);
       return mesh;
     };
-    if (this.low) { put('pd_far', std(), this.group, this.M, true); this.state = 'done'; return; }
+    if (this.low) { put('pd_far', std(), this.group, this.M, true); this.lowLot(); this.state = 'done'; return; }
     const ext = std();
     put('pd_ext', ext, this.group, this.M, true);
     const cg = geo.get('pd_cmu');

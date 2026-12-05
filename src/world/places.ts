@@ -943,6 +943,14 @@ function buildStrandCores(K: Kit): void {
       plantExtra('palmtrunk', x, y, z, h, 1, 0xffffff, 1, th / 8);
       plantExtra('palmcrown', x, y + th, z, h + 1, rng.range(0.85, 1.05), hex);
     } else plantExtra(kind, x, y, z, h, rng.range(0.6, 0.8), hex);
+    // Phones never get the tree models (floraAssets is off on low), so they get a cheap trunk and crown here: the
+    // tree you bump into is one you can see.
+    if (low) {
+      const palm = kind === 'palm', th = palm ? 6.5 : 3.2;
+      f.cyl(x, y, z, palm ? 0.24 : 0.26, palm ? 0.17 : 0.2, th, palm ? 0xa08a6a : 0x5a4334, 6, false);
+      if (palm) f.cyl(x, y + th - 0.4, z, 0.3, 2.4, 1.1, hex, 7, true);
+      else { f.cyl(x, y + th - 0.6, z, 1.5, 2.3, 1.4, hex, 7, true); f.cyl(x, y + th + 0.8, z, 2.3, 1.1, 2.0, hex, 7, false); }
+    }
     col.addProp(x, z, 0.3, y + 8, 'tree', false);
   };
   const PW = 13, PD = 9, GAP = 3;

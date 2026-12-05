@@ -24,7 +24,7 @@
 
 import * as THREE from 'three';
 import type { Game } from '../core/game';
-import type { Box } from './collide';
+import type { Box, Prop } from './collide';
 import { Batch } from './batch';
 import type { Vehicle } from '../core/api';
 import { RNG, money } from '../core/util';
@@ -408,7 +408,7 @@ export function sawhorses(b: Batch, x: number, y: number, z: number, h: number, 
 
 // ── What the player sees of it ───────────────────────────────────────────────
 
-interface FundBox { x: number; z: number; group: THREE.Group; head: string }
+interface FundBox { x: number; z: number; group: THREE.Group; head: string; post: Prop }
 /** A curb-side spot on the mainland and the car that belongs in it: the same car every time the player comes back. */
 interface Parked { x: number; z: number; h: number; kind: VehicleKind; tint: number; edge: number; v: Vehicle | null; roll: number }
 /**
@@ -512,8 +512,9 @@ export class ProgressWorks {
     sm.matrixAutoUpdate = false;
     g.add(sm);
     this.root.add(g);
-    this.game.col.addProp(x, z, 0.36, y + 3, 'post', false).hard = true;
-    return { x, z, group: g, head };
+    const post = this.game.col.addProp(x, z, 0.36, y + 3, 'post', false);
+    post.hard = true;
+    return { x, z, group: g, head, post };
   }
 
   /** Barriers across the mouth of every closed street, at each crossing that also has an open one. */
@@ -600,6 +601,8 @@ export class ProgressWorks {
     if (this.barriers) this.barriers.visible = cz < -1056 + far;
     this.boxes[0].group.visible = cz > SITES.fundBox.z - far;
     this.boxes[1].group.visible = progress.complete && cz < SITES.townBox.z + far;
+    // The town's box stands only once the bridge is done: until then there is nothing there to walk into.
+    this.boxes[1].post.alive = progress.complete;
 
     this.parkT -= dt;
     if (this.parkT <= 0) { this.parkT = 0.35; if (pl.z < -560 || this.parked.some((s) => s.v)) this.parking(); }

@@ -517,9 +517,18 @@ export function buildStreetMeshes(S: StreetSurface, mats: CityMaterials, col: Ga
   for (const e of S.edges) {
     if (!S.raised(e)) continue;
     const mine = S.passes.filter((p) => p.upper === e);
-    const inPass = (s: number): boolean => mine.some((p) => Math.abs(s - p.s) < p.half);
+    // The open span runs exactly from p.s - half to p.s + half (S.openSpan, which the ground under it reads too): a sample
+    // at each end, so the end walls stand where the walkable ground under the deck stops.
+    const inPass = (s: number): boolean => S.openSpan(e, s);
     // Runs of the edge that are up (lift over 0.25 m), split into embankment and open span.
     const sm = samples(e, 0, e.len, 3);
+    for (const p of mine) for (const b of [p.s - p.half, p.s + p.half]) {
+      if (b <= 0 || b >= e.len) continue;
+      const at = sm.findIndex((m) => m.s >= b);
+      if (at < 0 || Math.abs(sm[at].s - b) < 1e-6) continue;
+      const m = sampleAt(e, b); m.s = b;
+      sm.splice(at, 0, m);
+    }
     let run: Smp[] = [], runPass = false;
     const flush = (): void => {
       if (run.length >= 2) {

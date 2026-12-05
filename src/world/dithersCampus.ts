@@ -519,10 +519,13 @@ export function buildDithersCampus(game: Game, mats: CityMaterials, parent: THRE
       if (hero && ri === 0) hero.yF = yF;
       if (ri === 0) yTop0 = yT;
       const lowRise = Math.min(r.w, r.d) < 3.2;
-      if (style === 0 && !lowRise) C.gable(r, yT, Math.max(2, Math.min(r.w, r.d) * 0.3));
-      else if (style === 4) C.gable(r, yT, 2.2, 0x7d8890, 0x8f98a2);
+      // Solid up to the roof drawn: the ridge of a gable, the deck of a flat roof (it was 3 m above every roof, so a
+      // wing taller than the next stood a bare 3 m wall up on the roofs, Dec 5).
+      let rise = 0.1;
+      if (style === 0 && !lowRise) C.gable(r, yT, (rise = Math.max(2, Math.min(r.w, r.d) * 0.3)));
+      else if (style === 4) C.gable(r, yT, (rise = 2.2), 0x7d8890, 0x8f98a2);
       else C.flatRoof(r, yT, style === 3 ? 0xcfc8b8 : 0x44474a, 0.2);
-      collide(game, r, yT + 3, yLo - 1);
+      collide(game, r, yT + rise, yLo - 1);
       if (ri === 0) {
         const ridge = yT + (style === 0 && !lowRise ? Math.max(2, Math.min(r.w, r.d) * 0.3) : 0);
         if (flags & 8) C.portico(r, yF, fl, h);

@@ -240,6 +240,22 @@ export class SpeedScanHQ {
       lod.addLevel(mesh, this.low ? 0 : level === 0 ? 0 : level === 1 ? NEAR1 : NEAR2);
     }
     this.group.add(lod);
+    // Phones: hq_2 has no plaza fountain, which HQ_SOLIDS makes solid; a plain stone basin with its water stands in.
+    if (this.low) {
+      const [x0, x1, z0, z1, top] = HQ_SOLIDS[3];
+      const tint = (g: THREE.BufferGeometry, hex: number): THREE.BufferGeometry => {
+        const c = new THREE.Color(hex), n = g.getAttribute('position').count, a = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
+        g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+        return g;
+      };
+      const w = x1 - x0, d = z1 - z0, cx = HQ.x + (x0 + x1) / 2, cz = HQ.z + (z0 + z1) / 2;
+      const fg = mergeGeometries([
+        tint(new THREE.BoxGeometry(w, top, d).translate(cx, top / 2, cz), 0xb9b4aa),
+        tint(new THREE.BoxGeometry(w - 1.2, 0.04, d - 1.2).translate(cx, top + 0.01, cz), 0x3f6f86),
+      ]);
+      if (fg) { const m = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })); m.name = 'speedscan-fountain-low'; this.group.add(m); }
+    }
     // The lobby's warm glass as one panel: drawn while the real lobby is not (hq_0 and hq_1 have a hole there).
     let standIn: THREE.Mesh | null = null;
     const sg = !this.low ? geo.get('hq_lobby') : undefined;

@@ -423,6 +423,14 @@ export class StreetSurface {
   walks(e: RoadEdge): boolean {
     return (e.kind === 'local' || e.kind === 'arterial' || e.deck === true) && (this.maxLift.get(e.id) ?? 0) < 0.3;
   }
+  /**
+   * True where arc `s` of `e` is an overpass's open span: the stretch streetMeshes.ts draws as a deck on its end walls
+   * with open ground under it (from p.s - half, exclusive, to p.s + half).
+   */
+  openSpan(e: RoadEdge, s: number): boolean {
+    for (const p of this.passes) if (p.upper === e && s > p.s - p.half && s <= p.s + p.half) return true;
+    return false;
+  }
   raised(e: RoadEdge): boolean { return (this.maxLift.get(e.id) ?? 0) >= 0.3; }
   /** Usable arc length of an edge (the island bridge's stub is short). */
   end(e: RoadEdge): number { return this.sMax.get(e.id) ?? e.len; }
@@ -747,8 +755,11 @@ export class StreetSurface {
         else if (wk && s >= this.mouthA[code >> 10] && s <= e.len - this.mouthB[code >> 10]) { walk = true; walkL = this.prof.has(e.id) ? this.liftAt(e, s) : 0; }
       }
       for (const [ei, [, s]] of near) {
-        const e = this.edges[ei];
-        take(fl + (e.kind === 'ramp' ? this.surfLift(e, s, x, z) : this.liftAt(e, s)));
+        const e = this.edges[ei], h = fl + (e.kind === 'ramp' ? this.surfLift(e, s, x, z) : this.liftAt(e, s));
+        // Under an open span, an asker well below the deck stands on what is under it (the ground, or the road below):
+        // the deck was the ground there, a wall at nothing beside the road below, short of the drawn end walls.
+        if (h > hint + 2 && hint > -Infinity && this.openSpan(e, s)) continue;
+        take(h);
         if (this.prof.has(e.id)) up = Math.max(up, Math.abs(this.liftAt(e, s)));
       }
     }

@@ -178,7 +178,9 @@ window.__ghostProbe = (() => {
     if (!p.alive) return { n, hit, miss };
     const base = Math.max(...[0, 2, 4, 6].map((k) => floorAt(p.x + Math.cos(k * Math.PI / 4) * (p.r + OUT), p.z + Math.sin(k * Math.PI / 4) * (p.r + OUT), p.h - 0.3, null)));
     const hs = [base + 0.25, base + 0.45, base + 0.7, base + 1.2].filter((y) => y < p.h - 0.05);
-    if (!hs.length && p.h - base > 0.3) hs.push((base + p.h) / 2);
+    // A low prop with something higher beside it (a kerb, a planter): a few heights across what is left of it, not one
+    // (one height could fall between a bench's back slats).
+    if (!hs.length && p.h - base > 0.3) hs.push(base + (p.h - base) * 0.3, (base + p.h) / 2, p.h - 0.1);
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
       const ox = p.x + dx * (p.r + OUT), oz = p.z + dz * (p.r + OUT);
