@@ -15,8 +15,11 @@ const sizesOf = (dir: string): Record<string, number> => Object.fromEntries(fs.r
 const pipeline = await import('./tools/assets/optimize.mjs');
 pipeline.copyTranscoder();
 const optimized = process.argv.includes('build') && process.env.ASSETS_OPT !== '0' ? await pipeline.optimizeAssets() : null;
-const modelBytes = { ...sizesOf(models), ...(optimized ? sizesOf(optimized.out) : {}) };
-const ktxFiles = optimized ? Object.fromEntries(Object.entries(optimized.manifest.files as Record<string, { ktx2: string }>).map(([k, v]) => [k, v.ktx2])) : {};
+// The painted boards and posters (public/textures/art) get their .ktx2 the same way; nothing else in that folder is a texture.
+const art = fileURLToPath(new URL('./public/textures/art', import.meta.url));
+const optimizedArt = optimized ? await pipeline.optimizeAssets({ src: art, out: fileURLToPath(new URL('./node_modules/.cache/pc-assets/art', import.meta.url)) }) : null;
+const modelBytes = { ...sizesOf(models), ...(optimized ? sizesOf(optimized.out) : {}), ...(optimizedArt ? sizesOf(optimizedArt.out) : {}) };
+const ktxFiles = Object.fromEntries([optimized, optimizedArt].flatMap((r) => r ? Object.entries(r.manifest.files as Record<string, { ktx2: string; lo?: string }>).flatMap(([k, v]) => [[k, v.ktx2], ...(v.lo ? [[`${k}@lo`, v.lo]] : [])]) : []));
 
 // This build's id: the commit on GitHub, BUILD_ID when a test sets one, else the time. It is baked into the bundle as
 // __BUILD_ID__ and written to dist/version.json, which the running game polls (src/core/update.ts).
@@ -44,7 +47,10 @@ export default defineConfig({
   define: { __MODEL_BYTES__: JSON.stringify(modelBytes), __KTX__: JSON.stringify(ktxFiles), __BUILD_ID__: JSON.stringify(buildId), __BUILD_NEWS__: JSON.stringify(news) },
   plugins: [{
     name: 'asset-pipeline',
-    closeBundle() { if (optimized) pipeline.overlay(optimized.out, fileURLToPath(new URL('./dist/models', import.meta.url))); },
+    closeBundle() {
+      if (optimized) pipeline.overlay(optimized.out, fileURLToPath(new URL('./dist/models', import.meta.url)));
+      if (optimizedArt) pipeline.overlay(optimizedArt.out, fileURLToPath(new URL('./dist/textures/art', import.meta.url)));
+    },
   }, {
     name: 'version-stamp',
     generateBundle() {

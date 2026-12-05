@@ -27,6 +27,7 @@ import * as THREE from 'three';
 import type { Quality } from '../core/api';
 import type { Textures } from './textures';
 import { smooth } from '../core/util';
+import { loadKtx } from '../core/ktx';
 
 /** Either kind of city material. Standard on medium and high, Lambert on low. */
 export type Surface = THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
@@ -141,12 +142,18 @@ export class CityMaterials {
     // The sign lights itself with its own picture, so a lit sign keeps its colours.
     this.sign = this.mat(tex.signs.tex, { emissive: 0xffffff, emissiveMap: tex.signs.tex, emissiveIntensity: 0, alphaTest: 0.5, rough: 0.55 });
     // Stable Diffusion pictures with the lettering set on top (tools/art). They arrive a moment after boot; until then the quads are plain white.
-    const art = (name: string): THREE.Texture => {
-      const t = new THREE.TextureLoader().load(`textures/art/${name}.webp`);
+    // The build's .ktx2 copy (UASTC, kept compressed on the card) when there is one, else the .webp as before.
+    const art = (name: string, m: () => Surface): THREE.Texture => {
+      const url = `textures/art/${name}.webp`, t = new THREE.Texture();
       t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+      const use = (k: THREE.Texture): void => { const mm = m(); mm.map = mm.emissiveMap = k; mm.needsUpdate = true; t.dispose(); };
+      void loadKtx(url, { srgb: true, flip: true, anisotropy: 8, lo: quality.name === 'low' }).then((k) => {
+        if (k) { k.wrapS = k.wrapT = THREE.ClampToEdgeWrapping; use(k); return; }
+        new THREE.TextureLoader().load(url, (w) => { w.colorSpace = THREE.SRGBColorSpace; w.anisotropy = 8; use(w); });
+      });
       return t;
     };
-    const bt = art('boards'), pt = art('posters');
+    const bt = art('boards', () => this.boards), pt = art('posters', () => this.posters);
     this.boards = this.mat(bt, { emissive: 0xffffff, emissiveMap: bt, emissiveIntensity: 0, rough: 0.6 });
     this.posters = this.mat(pt, { emissive: 0xffffff, emissiveMap: pt, emissiveIntensity: 0, rough: 0.75 });
 

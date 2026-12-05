@@ -1,12 +1,16 @@
 {
   "raw": [
     "^cars_wheel_",
-    "^flora_",
+    "^flora_mask\\.",
+    "^card-",
     "^(bolt|bus|cmax|coupe|cruiser|hatch|muscle|pickup|sedan|sports|taxi|tow|van)_[no]\\."
   ],
-  "uastc": "(_n|_bn|_nrm|normal|_mask|damage|logo|sign|decal|label|poster|banner|text)$",
-  "srgb": "(_bc|albedo|basecolor|color|colour|diffuse|atlas|logo|sign|decal|label|poster|banner|text|_c)$",
+  "uastc": "(_n|_bn|_nrm|normal|_mask|damage|logo|sign|decal|label|posters?|boards|banner|text)$",
+  "srgb": "(_bc|albedo|basecolor|color|colour|diffuse|atlas|logo|sign|decal|label|posters?|boards|banner|text|_c|^flora_far)$",
   "flip": "^(car_damage|pardons_lm).",
-  "etc1s": "_lm$|^cars_sheet_",
-  "etc1sLevels": [["^cars_sheet_n", 255, 5], ["^cars_sheet_o", 128, 4]]
+  "etc1s": "_lm$|^cars_sheet_|^flora_far_mask$",
+  "etc1sLevels": [["^cars_sheet_n", 255, 5], ["^cars_sheet_o", 128, 4]],
+  "alpha": { "flora_atlas": "flora_mask", "flora_far": "flora_far_mask" },
+  "uastcRdo": 1,
+  "lowEtc1s": "^(boards|posters)$"
 }

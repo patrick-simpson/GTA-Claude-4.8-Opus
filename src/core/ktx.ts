@@ -6,7 +6,8 @@
 //    (picture file name -> .ktx2 file name; empty in the dev server, which serves the originals). `ktxUrl` says which
 //    file to download and `loadKtx` turns the download into a texture on the GPU in its compressed form (BC7, ASTC
 //    or ETC2, whichever the card takes: a quarter to an eighth of the video memory of the same picture as RGBA8, with
-//    its mipmaps already in the file). Pictures that are read pixel by pixel (the car and flora maps) have no .ktx2.
+//    its mipmaps already in the file). Pictures that are read pixel by pixel (the per-kind car and wheel maps) have no
+//    .ktx2; the flora atlases get theirs with the mask already joined in as alpha, and textures/art is covered too.
 //  - `?ktx=0` loads the original pictures; a .ktx2 that fails to decode falls back to its original, too.
 //
 // KTX2Loader wants a renderer only to ask which formats the card has, so a throw-away context answers instead and
@@ -26,10 +27,13 @@ export const KTX_ON = new URLSearchParams(location.search).get('ktx') !== '0' &&
 
 const base = (u: string): string => u.replace(/^.*\//, '');
 
-/** The file to download for this picture: its .ktx2 when there is one and they are on, else itself. */
-export function ktxUrl(url: string): string {
+/**
+ * The file to download for this picture: its .ktx2 when there is one and they are on, else itself. `lo`: its small
+ * ETC1S copy where the build made one (`lowEtc1s` in tools/assets/config.json), for the low preset.
+ */
+export function ktxUrl(url: string, lo = false): string {
   if (!KTX_ON) return url;
-  const k = MAP[base(url)];
+  const k = (lo && MAP[base(url) + '@lo']) || MAP[base(url)];
   return k ? url.slice(0, url.length - base(url).length) + k : url;
 }
 
@@ -58,8 +62,8 @@ interface Decoder { _createTexture(buf: ArrayBuffer): Promise<THREE.Texture> }
  * loads the original). `flip` is the vertical flip the caller's old path applied to the bitmap (a texture's rows are
  * not flipped on upload, so it is done as a sample transform instead, which gives the same picture).
  */
-export async function loadKtx(url: string, o: { srgb: boolean; flip: boolean; anisotropy?: number }): Promise<THREE.Texture | null> {
-  const k = ktxUrl(url);
+export async function loadKtx(url: string, o: { srgb: boolean; flip: boolean; anisotropy?: number; lo?: boolean }): Promise<THREE.Texture | null> {
+  const k = ktxUrl(url, o.lo);
   if (k === url) return null;
   try {
     const l = ktx2Loader();

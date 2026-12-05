@@ -28,6 +28,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { putChanged } from '../core/util';
 import { flip, sendRange } from '../core/flip';
 import { assets } from '../core/assets';
+import { loadKtx, ktxUrl } from '../core/ktx';
 
 export type Rect4 = readonly [number, number, number, number];
 const AW = 2048, AH = 1536, Q = 256, FAR_PX = 2048;
@@ -243,6 +244,7 @@ function loadPictures(): Promise<boolean> {
   if (picturesAsked) return picturesAsked;
   picturesAsked = (async () => {
     try {
+      if (await compressedPictures()) return true;
       const [col, mask, nrm, far, farMask] = await Promise.all(
         FLORA_PICTURES.map((n) => pixels(`models/${n}.webp`)));
       if (!col || !mask || col.w !== mask.w || col.h !== mask.h) return false;
@@ -261,6 +263,28 @@ function loadPictures(): Promise<boolean> {
   })();
   return picturesAsked;
 }
+
+/**
+ * The production build's .ktx2 copies (tools/assets: the atlas and the far cards carry their masks as alpha, joined
+ * offline the way picture() joins them): kept compressed on the card, about a quarter of the video memory, no pixel
+ * copying here. False (nothing changed) when there are none or one fails; the caller then joins the .webp files.
+ */
+async function compressedPictures(): Promise<boolean> {
+  if (!KTX_FLORA()) return false;
+  const o = (srgb: boolean) => ({ srgb, flip: false, anisotropy: 4 });
+  const [map, nrm, far, farMask] = await Promise.all([loadKtx('models/flora_atlas.webp', o(true)), loadKtx('models/flora_nrm.webp', o(false)),
+    loadKtx('models/flora_far.webp', o(true)), loadKtx('models/flora_far_mask.webp', o(false))]);
+  if (!map || !nrm || !far || !farMask) { for (const t of [map, nrm, far, farMask]) t?.dispose(); return false; }
+  for (const t of [map, nrm, far, farMask]) { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; }
+  TEX.map = map; TEX.nrm = nrm; TEX.far = far; TEX.farMask = farMask;
+  for (const v of made) {
+    v.m.map = v.far ? TEX.far : TEX.map;
+    if (!v.far) v.m.normalMap = TEX.nrm;
+  }
+  return true;
+}
+/** Every flora picture the game reads has a .ktx2 in this build (and they are on). */
+const KTX_FLORA = (): boolean => ['flora_atlas', 'flora_nrm', 'flora_far', 'flora_far_mask'].every((n) => ktxUrl(`models/${n}.webp`) !== `models/${n}.webp`);
 
 // ── The file ─────────────────────────────────────────────────────────────────
 
@@ -294,7 +318,9 @@ function raw(mesh: THREE.Mesh): Raw | null {
 
 const FLORA_PICTURES = ['flora_atlas', 'flora_mask', 'flora_nrm', 'flora_far', 'flora_far_mask'] as const;
 /** What loadFlora asks for, for the download queue. */
-export const FLORA_FILES: readonly string[] = ['models/flora2.glb', ...FLORA_PICTURES.map((n) => `models/${n}.webp`)];
+export const FLORA_FILES: readonly string[] = ['models/flora2.glb',
+  // With the .ktx2 copies the atlas carries its mask, so flora_mask is not fetched.
+  ...FLORA_PICTURES.filter((n) => !(n === 'flora_mask' && KTX_FLORA())).map((n) => `models/${n}.webp`)];
 
 /** The models and their pictures. Null if anything is missing or broken; never throws, never logs an error. */
 export async function loadFlora(): Promise<FloraFile | null> {

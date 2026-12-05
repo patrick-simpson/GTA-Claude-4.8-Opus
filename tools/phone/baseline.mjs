@@ -5,6 +5,10 @@
 //   node tools/phone/baseline.mjs --only inventory|load|scenes
 //   node tools/phone/baseline.mjs --q auto,low,medium --secs 8 --cpu 4 --out tools/phone/after-unit8.json
 //   node tools/phone/baseline.mjs --phone              measure a REAL phone over adb/CDP (needs `adb devices` to list one)
+//   --dist     run the scenes on the production build in dist/ too (the source server has no .ktx2 pictures)
+//   --ktx 0    add ?ktx=0 (the build's original .webp pictures instead of its .ktx2): the before half of unit 8's before/after
+// texMB counts a compressed texture by its real mip bytes (BC7/ASTC/ETC2 as transcoded), others as w*h*4 (+1/3 mips),
+// over every texture a scene material reaches, its own uniforms included (custom shaders).
 //
 // Hardware: by default this is PHONE EMULATION on the laptop: headed Chromium (real laptop GPU, not software), a
 // Pixel-class landscape viewport (915x412 css px, device scale 2.625, touch), CPU throttled 4x through
@@ -38,6 +42,7 @@ const FAST4G = { offline: false, latency: 165, downloadThroughput: 9 * 1024 * 10
 // Pixel-class, landscape (what the game is played in).
 const DEVICE = { viewport: { width: 915, height: 412 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true,
   userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36' };
+const KTXQ = opt.ktx !== undefined && String(opt.ktx) === '0' ? '&ktx=0' : '';
 const result = { when: new Date().toISOString(), mode: opt.phone ? 'REAL PHONE' : `emulated (Pixel-class, CPU ${CPU}x, laptop GPU)`, secs: SECS, cpu: CPU };
 const kb = (n) => Math.round(n / 1024);
 const mb = (n) => +(n / 1048576).toFixed(1);
@@ -82,7 +87,7 @@ async function sourceServer() {
   await server.listen();
   return { url: `http://127.0.0.1:${server.httpServer.address().port}`, close: () => server.close() };
 }
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.ktx2': 'image/ktx2' };
 const ZIP = new Set(['.html', '.js', '.css', '.glb', '.svg', '.json', '.wasm']);
 async function distServer() {
   const DIST = path.join(ROOT, 'dist'), zipped = new Map(), sent = { files: 0, bytes: 0, byExt: {}, raw: 0 };
@@ -124,7 +129,7 @@ async function loadRun(q) {
     await b.cdp.send('Network.enable'); await b.cdp.send('Network.emulateNetworkConditions', FAST4G);
     await b.cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
     const t0 = Date.now();
-    await b.page.goto(`${srv.url}/index.html?net=0&save=0${q === 'auto' ? '' : '&q=' + q}`, { waitUntil: 'commit', timeout: 120000 });
+    await b.page.goto(`${srv.url}/index.html?net=0&save=0${KTXQ}${q === 'auto' ? '' : '&q=' + q}`, { waitUntil: 'commit', timeout: 120000 });
     await b.page.waitForFunction(() => window.__game && (window.__game.ready || window.__game.error), null, { timeout: 240000, polling: 250 });
     const readyWall = Date.now() - t0;
     await b.page.evaluate(() => window.__game.start());
@@ -178,7 +183,16 @@ const pageStats = () => {
   const seen = new Set(), tex = []; let geoBytes = 0; const gs = new Set();
   g.scene.traverse((o) => {
     if (o.geometry && !gs.has(o.geometry)) { gs.add(o.geometry); for (const k in o.geometry.attributes) { const a = o.geometry.attributes[k]; geoBytes += (a.array?.byteLength ?? 0); } if (o.geometry.index) geoBytes += o.geometry.index.array.byteLength; }
-    for (const m of [].concat(o.material || [])) for (const k in m) { const t = m[k]; if (t && t.isTexture && !seen.has(t.uuid)) { seen.add(t.uuid); const im = t.image || {}, w = im.width || im.naturalWidth || t.source?.data?.width || 0, h = im.height || im.naturalHeight || t.source?.data?.height || 0; const mip = t.generateMipmaps && t.minFilter >= 1004 ? 4 / 3 : 1; tex.push({ name: t.name || k, w, h, bytes: Math.round(w * h * 4 * mip) }); } }
+    for (const m of [].concat(o.material || [])) {
+      const slots = Object.keys(m).map((k) => [k, m[k]]);
+      if (m.uniforms) for (const k in m.uniforms) slots.push([k, m.uniforms[k] && m.uniforms[k].value]);
+      if (m.userData && m.userData.shader && m.userData.shader.uniforms) for (const k in m.userData.shader.uniforms) slots.push([k, m.userData.shader.uniforms[k].value]);
+      for (const [k, t] of slots) { if (t && t.isTexture && !seen.has(t.uuid)) { seen.add(t.uuid); const im = t.image || {}, w = im.width || im.naturalWidth || t.source?.data?.width || 0, h = im.height || im.naturalHeight || t.source?.data?.height || 0;
+        const comp = t.isCompressedTexture && t.mipmaps && t.mipmaps.length && t.mipmaps[0].data;
+        const mip = t.generateMipmaps && t.minFilter >= 1004 ? 4 / 3 : 1;
+        const bytes = comp ? t.mipmaps.reduce((a, l) => a + (l.data ? l.data.byteLength : 0), 0) : Math.round(w * h * 4 * mip);
+        tex.push({ name: t.name || k, w, h, bytes, fmt: comp ? t.format : 'rgba8' }); } }
+    }
   });
   tex.sort((a, b) => b.bytes - a.bytes);
   const pm = performance.memory;
@@ -186,13 +200,13 @@ const pageStats = () => {
   return { gpu: e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : '?', dpr: window.devicePixelRatio, canvas: `${r.domElement.width}x${r.domElement.height}`, pixelRatioSet: r.getPixelRatio(),
     quality: g.quality.name, governorStep: g.gov.step, governorChoice: g.gov.choice && g.gov.choice.reason || null, calls: ri.calls, triangles: ri.triangles, points: ri.points, callsByCategory: calls, trisByCategory: Object.fromEntries(Object.entries(tris).map(([k, v]) => [k, Math.round(v)])),
     glTextures: r.info.memory.textures, glGeometries: r.info.memory.geometries, programs: r.info.programs ? r.info.programs.length : 0,
-    sceneTextures: tex.length, sceneTextureBytes: tex.reduce((a, t) => a + t.bytes, 0), topTextures: tex.slice(0, 12), geometryBytes: geoBytes, jsHeapMB: pm ? +(pm.usedJSHeapSize / 1048576).toFixed(0) : null };
+    sceneTextures: tex.length, sceneTextureBytes: tex.reduce((a, t) => a + t.bytes, 0), compressedTextures: tex.filter((t) => t.fmt !== 'rgba8').length, compressedBytes: tex.filter((t) => t.fmt !== 'rgba8').reduce((a, t) => a + t.bytes, 0), topTextures: tex.slice(0, 12), geometryBytes: geoBytes, jsHeapMB: pm ? +(pm.usedJSHeapSize / 1048576).toFixed(0) : null };
 };
 async function sceneRun(q, srvUrl) {
   const b = await openPage(), errors = errorsOf(b.page);
   try {
     const t0 = Date.now();
-    await b.page.goto(`${srvUrl}/index.html?net=0&save=0${q === 'auto' ? '' : '&q=' + q}`, { waitUntil: 'commit', timeout: 180000 });
+    await b.page.goto(`${srvUrl}/index.html?net=0&save=0${KTXQ}${q === 'auto' ? '' : '&q=' + q}`, { waitUntil: 'commit', timeout: 180000 });
     await b.page.waitForFunction(() => window.__game && (window.__game.ready || window.__game.error), null, { timeout: 300000, polling: 250 });
     const readyMs = Date.now() - t0;
     await b.page.evaluate(() => { const G = window.__game; G.start(); G.setTime(13); G.freeze(false); G.teleport(-30, 0, 3.14); });
@@ -213,7 +227,8 @@ if (opt.phone) { const { execSync } = await import('node:child_process'); const 
 if (only.includes('inventory')) { const inv = inventory(); result.inventory = { total: inv.total, files: inv.files, embedded: inv.embedded, top: inv.top, all: inv.all.map((r) => [r.file, r.w, r.h, r.disk, r.gpu]) }; console.log('INVENTORY', JSON.stringify({ total: inv.total, files: inv.files, embedded: inv.embedded })); for (const r of inv.top.slice(0, 15)) console.log(`  ${String(kb(r.gpu)).padStart(7)} KB gpu ${String(kb(r.disk)).padStart(6)} KB disk ${r.w}x${r.h}  ${r.file}`); }
 if (only.includes('load')) { result.load = []; for (const q of QS.filter((x) => ['auto', 'low'].includes(x))) { try { const r = await loadRun(q); result.load.push(r); console.log('LOAD', JSON.stringify(r)); } catch (e) { result.load.push({ q, error: String(e).slice(0, 300) }); console.log('LOAD FAIL', q, String(e).slice(0, 200)); } } }
 if (only.includes('scenes')) {
-  result.scenes = []; const srv = opt.phone ? { url: String(opt.url ?? 'https://gta.doofus.live'), close() {} } : await sourceServer();
+  result.scenes = []; const srv = opt.phone ? { url: String(opt.url ?? 'https://gta.doofus.live'), close() {} } : opt.dist ? await distServer() : await sourceServer();
+  result.scenesOn = opt.phone ? 'phone' : opt.dist ? 'dist' + (KTXQ ? ' ?ktx=0' : '') : 'source';
   try { for (const q of QS) { try { const r = await sceneRun(q, srv.url); result.scenes.push(r); console.log('SCENE', q, JSON.stringify(r.rows), r.stats.quality, 'calls', r.stats.calls, 'tris', r.stats.triangles); } catch (e) { result.scenes.push({ q, error: String(e).slice(0, 300) }); console.log('SCENE FAIL', q, String(e).slice(0, 300)); } } } finally { srv.close(); }
   console.log(`\n${result.mode}: downtown, ${SECS}s real loop, ms per frame\nq        mode   fps   med   p95   p99  worst  >33ms%  calls  tris(k)  textures  texMB  geoMB  heapMB  quality`);
   for (const s of result.scenes) { if (s.error) continue; for (const m of ['stand', 'drive']) { const r = s.rows[m], t = s.stats; console.log(`${s.q.padEnd(8)} ${m.padEnd(6)} ${String(r.fps).padStart(5)} ${String(r.median).padStart(5)} ${String(r.p95).padStart(5)} ${String(r.p99).padStart(5)} ${String(r.worst).padStart(6)} ${String(r.over33).padStart(6)} ${String(t.calls).padStart(6)} ${String(Math.round(t.triangles / 1000)).padStart(8)} ${String(t.sceneTextures).padStart(9)} ${String(mb(t.sceneTextureBytes)).padStart(6)} ${String(mb(t.geometryBytes)).padStart(6)} ${String(t.jsHeapMB).padStart(7)}  ${t.quality}`); } } }

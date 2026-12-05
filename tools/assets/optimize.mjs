@@ -28,11 +28,17 @@ import sharp from 'sharp';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(HERE, '..', '..');
 /** Bump to throw the cache away when the settings below change. */
-const VERSION = 'v1';
+const VERSION = 'v3';
 const CONFIG = JSON.parse(fs.readFileSync(path.join(HERE, 'config.json'), 'utf8'));
 const RAW = CONFIG.raw.map((s) => new RegExp(s, 'i'));
 const FLIP = new RegExp(CONFIG.flip, 'i');
 const ETC1S_NAMES = new RegExp(CONFIG.etc1s, 'i'), UASTC_NAMES = new RegExp(CONFIG.uastc, 'i'), SRGB_NAMES = new RegExp(CONFIG.srgb, 'i');
+/** `alpha` in config.json: picture name -> the mask whose red channel becomes its alpha in the .ktx2 (what the game did in JS). */
+const ALPHA = CONFIG.alpha ?? {};
+/** UASTC rate-distortion lambda (smaller zstd files for a little error; 0 = off). */
+const UASTC_RDO = Number(CONFIG.uastcRdo ?? 0);
+/** `lowEtc1s` in config.json: UASTC pictures that also get a small ETC1S copy, <name>_lo.ktx2, for the low preset (phones on a data plan). */
+const LOW_ETC1S = CONFIG.lowEtc1s ? new RegExp(CONFIG.lowEtc1s, 'i') : null;
 
 /** toktx: KTX_BIN, the PATH, or where the installers put it. */
 function findToktx() {
@@ -86,13 +92,21 @@ async function toKtx2(toktx, pngBytes, mode, srgb, tmp, ql = [255, 4]) {
   const inp = path.join(tmp, id + '.png'), outp = path.join(tmp, id + '.ktx2');
   fs.writeFileSync(inp, pngBytes);
   const common = ['--t2', '--genmipmap', '--assign_oetf', srgb ? 'srgb' : 'linear', '--assign_primaries', 'none', '--threads', '2'];
-  const enc = mode === 'uastc' ? ['--encode', 'uastc', '--uastc_quality', '2', '--zcmp', '18'] : ['--encode', 'etc1s', '--clevel', String(ql[1]), '--qlevel', String(ql[0])];
+  const enc = mode === 'uastc' ? ['--encode', 'uastc', '--uastc_quality', '2', ...(UASTC_RDO > 0 ? ['--uastc_rdo_l', String(UASTC_RDO)] : []), '--zcmp', '18'] : ['--encode', 'etc1s', '--clevel', String(ql[1]), '--qlevel', String(ql[0])];
   try { await run(toktx, [...common, ...enc, outp, inp]); return fs.readFileSync(outp); } finally { fs.rmSync(inp, { force: true }); fs.rmSync(outp, { force: true }); }
 }
 
 /** Any picture (webp, png, jpg) as 8-bit PNG for toktx; alpha dropped when it is fully opaque. */
-async function toPng(bytes, flip = false) {
+async function toPng(bytes, flip = false, alphaFrom = null) {
   let img = sharp(bytes, { failOn: 'none' });
+  if (alphaFrom) {
+    const m = await sharp(alphaFrom, { failOn: 'none' }).extractChannel(0).raw().toBuffer({ resolveWithObject: true });
+    // Two passes: sharp runs removeAlpha after joinChannel within one pipeline, which would drop the new alpha again.
+    const rgb = await sharp(bytes, { failOn: 'none' }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    img = sharp(rgb.data, { raw: { width: rgb.info.width, height: rgb.info.height, channels: rgb.info.channels } })
+      .joinChannel(m.data, { raw: { width: m.info.width, height: m.info.height, channels: 1 } });
+    return (flip ? img.flip() : img).png().toBuffer();
+  }
   const meta = await img.metadata();
   if (meta.hasAlpha) {
     const st = await sharp(bytes, { failOn: 'none' }).stats();
@@ -168,7 +182,7 @@ export async function optimizeAssets(o = {}) {
   if (!toktx) log('assets: toktx not found (set KTX_BIN or install KTX-Software): pictures stay as they are, models are still compressed');
   const files = fs.readdirSync(src).filter((f) => fs.statSync(path.join(src, f)).isFile()).filter((f) => !o.only || f.includes(o.only));
   // Anything an earlier run left in the output that no longer has a source.
-  for (const f of fs.readdirSync(out)) if (/\.(glb|ktx2)$/.test(f) && !files.some((s) => s === f || s.replace(/\.[^.]+$/, '.ktx2') === f) && !o.only) fs.rmSync(path.join(out, f), { force: true });
+  for (const f of fs.readdirSync(out)) if (/\.(glb|ktx2)$/.test(f) && !files.some((s) => s === f || s.replace(/\.[^.]+$/, '.ktx2') === f || s.replace(/\.[^.]+$/, '_lo.ktx2') === f) && !o.only) fs.rmSync(path.join(out, f), { force: true });
   const limit = pool(Math.max(2, Math.floor(os.cpus().length / 2)));
   const manifest = { version: 1, files: {} };
   const tot = { glbIn: 0, glbOut: 0, texIn: 0, texOut: 0, cached: 0, made: 0 };
@@ -189,16 +203,30 @@ export async function optimizeAssets(o = {}) {
       tot.glbIn += bytes.length; tot.glbOut += buf.length;
     } else if (toktx && /\.(webp|png|jpe?g)$/.test(ext) && !RAW.some((r) => r.test(f))) {
       const { mode, srgb } = textureMode(f);
-      const key = sha(bytes, VERSION, mode, String(srgb), etc1sLevels(f).join()), cf = path.join(cache, `${f}.${key}.ktx2`);
+      const am = ALPHA[f.replace(/\.[^.]+$/, '')], alphaFile = am && fs.readdirSync(src).find((x) => x.replace(/\.[^.]+$/, '') === am);
+      const alphaBytes = alphaFile ? fs.readFileSync(path.join(src, alphaFile)) : null;
+      const key = sha(bytes, VERSION, mode, String(srgb), etc1sLevels(f).join(), String(UASTC_RDO), alphaBytes ?? ''), cf = path.join(cache, `${f}.${key}.ktx2`);
       let buf;
       if (!o.force && fs.existsSync(cf)) { buf = fs.readFileSync(cf); tot.cached++; }
       else {
-        buf = await toKtx2(toktx, await toPng(bytes, FLIP.test(f)), mode, srgb, tmp, etc1sLevels(f)); fs.writeFileSync(cf, buf); tot.made++;
-        for (const old of fs.readdirSync(cache)) if (old.startsWith(f + '.') && old !== path.basename(cf)) fs.rmSync(path.join(cache, old), { force: true });
+        buf = await toKtx2(toktx, await toPng(bytes, FLIP.test(f), alphaBytes), mode, srgb, tmp, etc1sLevels(f)); fs.writeFileSync(cf, buf); tot.made++;
+        for (const old of fs.readdirSync(cache)) if (old.startsWith(f + '.') && !old.startsWith(f + '.lo.') && old !== path.basename(cf)) fs.rmSync(path.join(cache, old), { force: true });
       }
       const kf = f.replace(/\.[^.]+$/, '.ktx2');
       fs.writeFileSync(path.join(out, kf), buf);
-      manifest.files[f] = { ktx2: kf, mode, srgb, flipped: FLIP.test(f), bytes: buf.length };
+      manifest.files[f] = { ktx2: kf, mode, srgb, flipped: FLIP.test(f), bytes: buf.length, ...(alphaFile ? { alphaFrom: alphaFile } : {}) };
+      if (mode === 'uastc' && LOW_ETC1S && LOW_ETC1S.test(f.replace(/\.[^.]+$/, ''))) {
+        const lk = sha(bytes, VERSION, 'lo', String(srgb), alphaBytes ?? ''), lf = path.join(cache, `${f}.lo.${lk}.ktx2`);
+        let lb;
+        if (!o.force && fs.existsSync(lf)) lb = fs.readFileSync(lf);
+        else {
+          lb = await toKtx2(toktx, await toPng(bytes, FLIP.test(f), alphaBytes), 'etc1s', srgb, tmp, [255, 5]); fs.writeFileSync(lf, lb);
+          for (const old of fs.readdirSync(cache)) if (old.startsWith(f + '.lo.') && old !== path.basename(lf)) fs.rmSync(path.join(cache, old), { force: true });
+        }
+        const lo = f.replace(/\.[^.]+$/, '_lo.ktx2');
+        fs.writeFileSync(path.join(out, lo), lb);
+        Object.assign(manifest.files[f], { lo, loBytes: lb.length });
+      }
       tot.texIn += bytes.length; tot.texOut += buf.length;
     }
   })));

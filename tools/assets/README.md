@@ -9,6 +9,8 @@
 | --- | --- | --- |
 | every `*.glb` | same name | meshopt compressed; normals 10 bit, colours 12 bit, texture coordinates 16 bit (when all of the file's UVs are inside 0..1); duplicate accessors merged. Positions stay float32 and no node, material, mesh or empty is touched or renamed. Textures embedded in a glb (none today) become KTX2 by slot: normal map UASTC, colour ETC1S sRGB, roughness/occlusion ETC1S linear, names with logo / sign / decal / label UASTC. |
 | every `*.webp` `*.png` `*.jpg` not on the `raw` list | the picture stays, plus `<name>.ktx2` | KTX2 with a full mip chain. UASTC for normals (`_n _bn _nrm`), `damage`, masks, logos and signs; ETC1S (quality 255) for colour, occlusion and `_lm` lightmaps. |
+| `public/textures/art/boards.webp`, `posters.webp` | `dist/textures/art/<name>.ktx2` | UASTC sRGB (lettering stays sharp); the `card-*` title pictures are HTML images and stay webp. |
+| `flora_atlas` + `flora_mask`, `flora_far` + `flora_far_mask` | `flora_atlas.ktx2`, `flora_far.ktx2` | the mask's red channel joined in as alpha offline (`alpha` in config.json, what floraAssets.ts did in JS); `flora_mask` itself gets none. |
 | (generated) | `ktx.json` | picture name -> `.ktx2` name. The build also bakes it into the code as `__KTX__`. |
 
 The cars' normal/occlusion atlases are made offline: `node tools/assets/carsheet.mjs` (cars.py runs it after every export) gathers
@@ -60,6 +62,7 @@ The dev server serves the originals (no `__KTX__`, nothing swapped). `ASSETS_OPT
 
 ## Tools
 
+- `node tools/phone/ktx.mjs [--force] [--json f]`: both folders, plus a per-picture table (mode, colour space, disk and video-memory before/after). UASTC files use RDO (`uastcRdo` in config.json).
 - `node tools/assets/optimize.mjs [--out dir] [--only substr] [--force] [--verify]`: run it alone; `--verify` reads every result back and compares node, material, mesh and skin counts and names with the source.
 - Needs `toktx` (KTX-Software 4.4.2). Found via `KTX_BIN`, PATH, `C:/Users/User/KTX-Software/bin`, `C:/Program Files/KTX-Software/bin`, `/usr/bin`. Without it, glbs are still compressed and pictures stay webp. The deploy workflow installs it from Khronos' release `.deb`.
 - `tools/assets/measure.mjs`: served-bytes, texture video memory (every upload counted) and the picture set of a dist folder.
