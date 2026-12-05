@@ -1,0 +1,1320 @@
+{
+ "when": "2026-12-05T06:30:06.350Z",
+ "mode": "emulated (Pixel-class, CPU 4x, laptop GPU)",
+ "secs": 8,
+ "cpu": 4,
+ "inventory": {
+  "total": {
+   "n": 53,
+   "disk": 14331734,
+   "gpu": 592659443,
+   "ktx2 gpu @8bpp+mips (x0.25 of RGBA8)": 148164861,
+   "ktx2 gpu @4bpp+mips (x0.125)": 74082430
+  },
+  "files": {
+   "n": 53,
+   "disk": 14331734,
+   "gpu": 592659443
+  },
+  "embedded": {
+   "n": 0,
+   "disk": 0,
+   "gpu": 0
+  },
+  "top": [
+   {
+    "file": "models/cars_sheet_n.webp",
+    "src": "file",
+    "w": 4096,
+    "h": 4096,
+    "disk": 1439666,
+    "gpu": 89478485
+   },
+   {
+    "file": "models/cars_sheet_o.webp",
+    "src": "file",
+    "w": 4096,
+    "h": 4096,
+    "disk": 2740094,
+    "gpu": 89478485
+   },
+   {
+    "file": "models/casino_kit_l.webp",
+    "src": "file",
+    "w": 2048,
+    "h": 2048,
+    "disk": 873076,
+    "gpu": 22369621
+   },
+   {
+    "file": "models/casino_o.webp",
+    "src": "file",
+    "w": 2048,
+    "h": 2048,
+    "disk": 523546,
+    "gpu": 22369621
+   },
+   {
+    "file": "models/civic_o.webp",
+    "src": "file",
+    "w": 2048,
+    "h": 2048,
+    "disk": 825190,
+    "gpu": 22369621
+   },
+   {
+    "file": "models/flora_far.webp",
+    "src": "file",
+    "w": 2048,
+    "h": 2048,
+    "disk": 319604,
+    "gpu": 22369621
+   },
+   {
+    "file": "models/flora_far_mask.webp",
+    "src": "file",
+    "w": 2048,
+    "h": 2048,
+    "disk": 742616,
+    "gpu": 22369621
+   },
+   {
+    "file": "models/mainst_o.webp",
+    "src": "file",
+    "w": 2048,
+    "h": 2048,
+    "disk": 828452,
+    "gpu": 22369621
+   },
+   {
+    "file": "models/riverfront_o.webp",
+    "src": "file",
+    "w": 2048,
+    "h": 2048,
+    "disk": 799968,
+    "gpu": 22369621
+   },
+   {
+    "file": "textures/art/boards.webp",
+    "src": "file",
+    "w": 2048,
+    "h": 2048,
+    "disk": 430078,
+    "gpu": 22369621
+   },
+   {
+    "file": "textures/art/posters.webp",
+    "src": "file",
+    "w": 2048,
+    "h": 2048,
+    "disk": 336548,
+    "gpu": 22369621
+   },
+   {
+    "file": "models/flora_atlas.webp",
+    "src": "file",
+    "w": 2048,
+    "h": 1536,
+    "disk": 223914,
+    "gpu": 16777216
+   },
+   {
+    "file": "models/flora_mask.webp",
+    "src": "file",
+    "w": 2048,
+    "h": 1536,
+    "disk": 211594,
+    "gpu": 16777216
+   },
+   {
+    "file": "models/pardons_lm.webp",
+    "src": "file",
+    "w": 1640,
+    "h": 1272,
+    "disk": 102542,
+    "gpu": 11125760
+   },
+   {
+    "file": "models/bolt_n.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 109522,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/bolt_o.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 194606,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/bus_n.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 62316,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/bus_o.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 154028,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/cmax_n.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 96096,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/cmax_o.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 169926,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/coupe_n.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 92244,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/coupe_o.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 170552,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/cruiser_n.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 102344,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/cruiser_o.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 174086,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/hatch_n.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 75760,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/hatch_o.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 169712,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/muscle_n.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 90376,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/muscle_o.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 173006,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/pickup_n.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 75596,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/pickup_o.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 162772,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/sedan_n.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 92006,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/sedan_o.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 181368,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/sports_n.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 77662,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/sports_o.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 188548,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/taxi_n.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 97286,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/taxi_o.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 188484,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/tow_n.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 71364,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/tow_o.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 195570,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/van_n.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 77144,
+    "gpu": 5592405
+   },
+   {
+    "file": "models/van_o.webp",
+    "src": "file",
+    "w": 1024,
+    "h": 1024,
+    "disk": 169550,
+    "gpu": 5592405
+   }
+  ],
+  "all": [
+   [
+    "models/cars_sheet_n.webp",
+    4096,
+    4096,
+    1439666,
+    89478485
+   ],
+   [
+    "models/cars_sheet_o.webp",
+    4096,
+    4096,
+    2740094,
+    89478485
+   ],
+   [
+    "models/casino_kit_l.webp",
+    2048,
+    2048,
+    873076,
+    22369621
+   ],
+   [
+    "models/casino_o.webp",
+    2048,
+    2048,
+    523546,
+    22369621
+   ],
+   [
+    "models/civic_o.webp",
+    2048,
+    2048,
+    825190,
+    22369621
+   ],
+   [
+    "models/flora_far.webp",
+    2048,
+    2048,
+    319604,
+    22369621
+   ],
+   [
+    "models/flora_far_mask.webp",
+    2048,
+    2048,
+    742616,
+    22369621
+   ],
+   [
+    "models/mainst_o.webp",
+    2048,
+    2048,
+    828452,
+    22369621
+   ],
+   [
+    "models/riverfront_o.webp",
+    2048,
+    2048,
+    799968,
+    22369621
+   ],
+   [
+    "textures/art/boards.webp",
+    2048,
+    2048,
+    430078,
+    22369621
+   ],
+   [
+    "textures/art/posters.webp",
+    2048,
+    2048,
+    336548,
+    22369621
+   ],
+   [
+    "models/flora_atlas.webp",
+    2048,
+    1536,
+    223914,
+    16777216
+   ],
+   [
+    "models/flora_mask.webp",
+    2048,
+    1536,
+    211594,
+    16777216
+   ],
+   [
+    "models/pardons_lm.webp",
+    1640,
+    1272,
+    102542,
+    11125760
+   ],
+   [
+    "models/bolt_n.webp",
+    1024,
+    1024,
+    109522,
+    5592405
+   ],
+   [
+    "models/bolt_o.webp",
+    1024,
+    1024,
+    194606,
+    5592405
+   ],
+   [
+    "models/bus_n.webp",
+    1024,
+    1024,
+    62316,
+    5592405
+   ],
+   [
+    "models/bus_o.webp",
+    1024,
+    1024,
+    154028,
+    5592405
+   ],
+   [
+    "models/cmax_n.webp",
+    1024,
+    1024,
+    96096,
+    5592405
+   ],
+   [
+    "models/cmax_o.webp",
+    1024,
+    1024,
+    169926,
+    5592405
+   ],
+   [
+    "models/coupe_n.webp",
+    1024,
+    1024,
+    92244,
+    5592405
+   ],
+   [
+    "models/coupe_o.webp",
+    1024,
+    1024,
+    170552,
+    5592405
+   ],
+   [
+    "models/cruiser_n.webp",
+    1024,
+    1024,
+    102344,
+    5592405
+   ],
+   [
+    "models/cruiser_o.webp",
+    1024,
+    1024,
+    174086,
+    5592405
+   ],
+   [
+    "models/hatch_n.webp",
+    1024,
+    1024,
+    75760,
+    5592405
+   ],
+   [
+    "models/hatch_o.webp",
+    1024,
+    1024,
+    169712,
+    5592405
+   ],
+   [
+    "models/muscle_n.webp",
+    1024,
+    1024,
+    90376,
+    5592405
+   ],
+   [
+    "models/muscle_o.webp",
+    1024,
+    1024,
+    173006,
+    5592405
+   ],
+   [
+    "models/pickup_n.webp",
+    1024,
+    1024,
+    75596,
+    5592405
+   ],
+   [
+    "models/pickup_o.webp",
+    1024,
+    1024,
+    162772,
+    5592405
+   ],
+   [
+    "models/sedan_n.webp",
+    1024,
+    1024,
+    92006,
+    5592405
+   ],
+   [
+    "models/sedan_o.webp",
+    1024,
+    1024,
+    181368,
+    5592405
+   ],
+   [
+    "models/sports_n.webp",
+    1024,
+    1024,
+    77662,
+    5592405
+   ],
+   [
+    "models/sports_o.webp",
+    1024,
+    1024,
+    188548,
+    5592405
+   ],
+   [
+    "models/taxi_n.webp",
+    1024,
+    1024,
+    97286,
+    5592405
+   ],
+   [
+    "models/taxi_o.webp",
+    1024,
+    1024,
+    188484,
+    5592405
+   ],
+   [
+    "models/tow_n.webp",
+    1024,
+    1024,
+    71364,
+    5592405
+   ],
+   [
+    "models/tow_o.webp",
+    1024,
+    1024,
+    195570,
+    5592405
+   ],
+   [
+    "models/van_n.webp",
+    1024,
+    1024,
+    77144,
+    5592405
+   ],
+   [
+    "models/van_o.webp",
+    1024,
+    1024,
+    169550,
+    5592405
+   ],
+   [
+    "models/flora_nrm.webp",
+    1024,
+    768,
+    96982,
+    4194304
+   ],
+   [
+    "textures/art/card-downtown.webp",
+    1024,
+    512,
+    65958,
+    2796203
+   ],
+   [
+    "textures/art/card-harbor.webp",
+    1024,
+    512,
+    39900,
+    2796203
+   ],
+   [
+    "textures/art/card-mill.webp",
+    1024,
+    512,
+    45900,
+    2796203
+   ],
+   [
+    "textures/art/card-moose.webp",
+    1024,
+    512,
+    47154,
+    2796203
+   ],
+   [
+    "models/cars_wheel_n.webp",
+    512,
+    512,
+    31486,
+    1398101
+   ],
+   [
+    "models/cars_wheel_o.webp",
+    512,
+    512,
+    46210,
+    1398101
+   ],
+   [
+    "models/car_damage.webp",
+    512,
+    512,
+    81630,
+    1398101
+   ],
+   [
+    "models/mainst_bc.webp",
+    512,
+    324,
+    33062,
+    884736
+   ],
+   [
+    "models/mainst_bn.webp",
+    512,
+    324,
+    15746,
+    884736
+   ],
+   [
+    "models/clap_bc.webp",
+    256,
+    256,
+    5210,
+    349525
+   ],
+   [
+    "models/clap_bn.webp",
+    256,
+    256,
+    952,
+    349525
+   ],
+   [
+    "models/casino_kit_p.webp",
+    256,
+    184,
+    12732,
+    251221
+   ]
+  ]
+ },
+ "load": [
+  {
+   "q": "auto",
+   "quality": "low",
+   "distBuilt": "2026-12-05T06:17:52.650Z",
+   "titleMs": 452,
+   "readyWallMs": 16614,
+   "playableMs": 16829,
+   "wireKB": 3946,
+   "rawKB": 8323,
+   "files": 25,
+   "wireKBByType": {
+    "html": 1,
+    "js": 1331,
+    "css": 24,
+    "webp": 795,
+    "woff2": 124,
+    "glb": 1673
+   },
+   "errors": []
+  },
+  {
+   "q": "low",
+   "quality": "low",
+   "distBuilt": "2026-12-05T06:17:52.650Z",
+   "titleMs": 467,
+   "readyWallMs": 16645,
+   "playableMs": 16845,
+   "wireKB": 3946,
+   "rawKB": 8323,
+   "files": 25,
+   "wireKBByType": {
+    "html": 1,
+    "js": 1331,
+    "css": 24,
+    "webp": 795,
+    "woff2": 124,
+    "glb": 1673
+   },
+   "errors": []
+  }
+ ],
+ "scenes": [
+  {
+   "q": "auto",
+   "readyMs": 17708,
+   "rows": {
+    "stand": {
+     "frames": 291,
+     "fps": 36.3,
+     "median": 25,
+     "p95": 41.6,
+     "p99": 58.3,
+     "worst": 116.5,
+     "over33": 15,
+     "speed": 0
+    },
+    "drive": {
+     "frames": 281,
+     "fps": 35,
+     "median": 25,
+     "p95": 41.7,
+     "p99": 75.1,
+     "worst": 83.3,
+     "over33": 17,
+     "speed": 28.5
+    }
+   },
+   "stats": {
+    "gpu": "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x0000A7A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "dpr": 2.625,
+    "canvas": "1372x618",
+    "pixelRatioSet": 1.5,
+    "quality": "low",
+    "governorStep": 0,
+    "governorChoice": null,
+    "calls": 454,
+    "triangles": 681720,
+    "points": 320,
+    "callsByCategory": {
+     "buildings": 81,
+     "streets+ground (incl. its instanced props)": 68,
+     "props/other": 293,
+     "cars": 16,
+     "people": 2
+    },
+    "trisByCategory": {
+     "buildings": 172894,
+     "streets+ground (incl. its instanced props)": 278670,
+     "props/other": 197557,
+     "cars": 18748,
+     "people": 3492
+    },
+    "glTextures": 103,
+    "glGeometries": 524,
+    "programs": 126,
+    "sceneTextures": 120,
+    "sceneTextureBytes": 191926260,
+    "topTextures": [
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 2048,
+      "bytes": 22369621
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 2048,
+      "bytes": 22369621
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 1728,
+      "bytes": 18874368
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 1344,
+      "bytes": 14680064
+     },
+     {
+      "name": "map",
+      "w": 1024,
+      "h": 1376,
+      "bytes": 7514795
+     },
+     {
+      "name": "map",
+      "w": 1024,
+      "h": 1056,
+      "bytes": 5767168
+     },
+     {
+      "name": "map",
+      "w": 1024,
+      "h": 1024,
+      "bytes": 5592405
+     },
+     {
+      "name": "map",
+      "w": 1024,
+      "h": 1024,
+      "bytes": 5592405
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 288,
+      "bytes": 3145728
+     },
+     {
+      "name": "map",
+      "w": 1024,
+      "h": 512,
+      "bytes": 2796203
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 256,
+      "bytes": 2796203
+     },
+     {
+      "name": "map",
+      "w": 1024,
+      "h": 512,
+      "bytes": 2796203
+     }
+    ],
+    "geometryBytes": 90141430,
+    "jsHeapMB": 243
+   },
+   "errors": []
+  },
+  {
+   "q": "low",
+   "readyMs": 15227,
+   "rows": {
+    "stand": {
+     "frames": 309,
+     "fps": 38.3,
+     "median": 25,
+     "p95": 33.5,
+     "p99": 58.3,
+     "worst": 108.3,
+     "over33": 9,
+     "speed": 0
+    },
+    "drive": {
+     "frames": 282,
+     "fps": 35.2,
+     "median": 25,
+     "p95": 41.7,
+     "p99": 66.9,
+     "worst": 91.8,
+     "over33": 16,
+     "speed": 28.3
+    }
+   },
+   "stats": {
+    "gpu": "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x0000A7A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "dpr": 2.625,
+    "canvas": "1372x618",
+    "pixelRatioSet": 1.5,
+    "quality": "low",
+    "governorStep": 0,
+    "governorChoice": null,
+    "calls": 452,
+    "triangles": 679070,
+    "points": 320,
+    "callsByCategory": {
+     "buildings": 81,
+     "streets+ground (incl. its instanced props)": 68,
+     "props/other": 292,
+     "cars": 15,
+     "people": 2
+    },
+    "trisByCategory": {
+     "buildings": 172894,
+     "streets+ground (incl. its instanced props)": 278670,
+     "props/other": 194385,
+     "cars": 19274,
+     "people": 3492
+    },
+    "glTextures": 103,
+    "glGeometries": 524,
+    "programs": 126,
+    "sceneTextures": 120,
+    "sceneTextureBytes": 191926260,
+    "topTextures": [
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 2048,
+      "bytes": 22369621
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 2048,
+      "bytes": 22369621
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 1728,
+      "bytes": 18874368
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 1344,
+      "bytes": 14680064
+     },
+     {
+      "name": "map",
+      "w": 1024,
+      "h": 1376,
+      "bytes": 7514795
+     },
+     {
+      "name": "map",
+      "w": 1024,
+      "h": 1056,
+      "bytes": 5767168
+     },
+     {
+      "name": "map",
+      "w": 1024,
+      "h": 1024,
+      "bytes": 5592405
+     },
+     {
+      "name": "map",
+      "w": 1024,
+      "h": 1024,
+      "bytes": 5592405
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 288,
+      "bytes": 3145728
+     },
+     {
+      "name": "map",
+      "w": 1024,
+      "h": 512,
+      "bytes": 2796203
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 256,
+      "bytes": 2796203
+     },
+     {
+      "name": "map",
+      "w": 1024,
+      "h": 512,
+      "bytes": 2796203
+     }
+    ],
+    "geometryBytes": 90141430,
+    "jsHeapMB": 194
+   },
+   "errors": []
+  },
+  {
+   "q": "medium",
+   "readyMs": 21742,
+   "rows": {
+    "stand": {
+     "frames": 194,
+     "fps": 24,
+     "median": 41.6,
+     "p95": 58.4,
+     "p99": 91.7,
+     "worst": 100,
+     "over33": 73,
+     "speed": 0
+    },
+    "drive": {
+     "frames": 171,
+     "fps": 21.2,
+     "median": 41.8,
+     "p95": 66.7,
+     "p99": 83.4,
+     "worst": 108.3,
+     "over33": 95,
+     "speed": 27.7
+    }
+   },
+   "stats": {
+    "gpu": "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x0000A7A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "dpr": 2.625,
+    "canvas": "1372x618",
+    "pixelRatioSet": 1.5,
+    "quality": "medium",
+    "governorStep": 0,
+    "governorChoice": null,
+    "calls": 549,
+    "triangles": 1363414,
+    "points": 1100,
+    "callsByCategory": {
+     "streets+ground (incl. its instanced props) [shadow]": 16,
+     "buildings [shadow]": 20,
+     "cars [shadow]": 18,
+     "props/other [shadow]": 35,
+     "people [shadow]": 4,
+     "buildings": 79,
+     "streets+ground (incl. its instanced props)": 63,
+     "props/other": 316,
+     "cars": 20,
+     "people": 4
+    },
+    "trisByCategory": {
+     "streets+ground (incl. its instanced props) [shadow]": 100040,
+     "buildings [shadow]": 52724,
+     "cars [shadow]": 37936,
+     "props/other [shadow]": 75181,
+     "people [shadow]": 19664,
+     "buildings": 198704,
+     "streets+ground (incl. its instanced props)": 358899,
+     "props/other": 390821,
+     "cars": 61172,
+     "people": 19664
+    },
+    "glTextures": 136,
+    "glGeometries": 597,
+    "programs": 152,
+    "sceneTextures": 144,
+    "sceneTextureBytes": 363155439,
+    "topTextures": [
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 2752,
+      "bytes": 30059179
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 2112,
+      "bytes": 23068672
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 2048,
+      "bytes": 22369621
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 2048,
+      "bytes": 22369621
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 2048,
+      "bytes": 22369621
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 2048,
+      "bytes": 22369621
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 1728,
+      "bytes": 18874368
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 1536,
+      "bytes": 16777216
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 1024,
+      "bytes": 11184811
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 960,
+      "bytes": 10485760
+     },
+     {
+      "name": "map",
+      "w": 1024,
+      "h": 1024,
+      "bytes": 5592405
+     },
+     {
+      "name": "map",
+      "w": 1024,
+      "h": 1024,
+      "bytes": 5592405
+     }
+    ],
+    "geometryBytes": 148789100,
+    "jsHeapMB": 350
+   },
+   "errors": []
+  },
+  {
+   "q": "high",
+   "readyMs": 22305,
+   "rows": {
+    "stand": {
+     "frames": 167,
+     "fps": 20.7,
+     "median": 41.8,
+     "p95": 66.7,
+     "p99": 83.5,
+     "worst": 100.1,
+     "over33": 96,
+     "speed": 0
+    },
+    "drive": {
+     "frames": 143,
+     "fps": 17.6,
+     "median": 50.1,
+     "p95": 83.5,
+     "p99": 108.4,
+     "worst": 125.1,
+     "over33": 100,
+     "speed": 2.5
+    }
+   },
+   "stats": {
+    "gpu": "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x0000A7A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "dpr": 2.625,
+    "canvas": "1830x824",
+    "pixelRatioSet": 2,
+    "quality": "high",
+    "governorStep": 0,
+    "governorChoice": null,
+    "calls": 625,
+    "triangles": 2130788,
+    "points": 1100,
+    "callsByCategory": {
+     "streets+ground (incl. its instanced props) [shadow]": 15,
+     "buildings [shadow]": 22,
+     "props/other [shadow]": 51,
+     "cars [shadow]": 18,
+     "people [shadow]": 4,
+     "buildings": 80,
+     "streets+ground (incl. its instanced props)": 108,
+     "props/other": 329,
+     "cars": 20,
+     "people": 4
+    },
+    "trisByCategory": {
+     "streets+ground (incl. its instanced props) [shadow]": 89652,
+     "buildings [shadow]": 87287,
+     "props/other [shadow]": 122654,
+     "cars [shadow]": 64784,
+     "people [shadow]": 19664,
+     "buildings": 209942,
+     "streets+ground (incl. its instanced props)": 752956,
+     "props/other": 608702,
+     "cars": 88020,
+     "people": 19664
+    },
+    "glTextures": 172,
+    "glGeometries": 700,
+    "programs": 156,
+    "sceneTextures": 170,
+    "sceneTextureBytes": 646860776,
+    "topTextures": [
+     {
+      "name": "aoMap",
+      "w": 4096,
+      "h": 4096,
+      "bytes": 89478485
+     },
+     {
+      "name": "normalMap",
+      "w": 4096,
+      "h": 4096,
+      "bytes": 89478485
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 2752,
+      "bytes": 30059179
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 2112,
+      "bytes": 23068672
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 2048,
+      "bytes": 22369621
+     },
+     {
+      "name": "aoMap",
+      "w": 2048,
+      "h": 2048,
+      "bytes": 22369621
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 2048,
+      "bytes": 22369621
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 2048,
+      "bytes": 22369621
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 2048,
+      "bytes": 22369621
+     },
+     {
+      "name": "normalMap",
+      "w": 2048,
+      "h": 2048,
+      "bytes": 22369621
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 1728,
+      "bytes": 18874368
+     },
+     {
+      "name": "map",
+      "w": 2048,
+      "h": 1536,
+      "bytes": 16777216
+     }
+    ],
+    "geometryBytes": 169232194,
+    "jsHeapMB": 395
+   },
+   "errors": []
+  }
+ ]
+}
