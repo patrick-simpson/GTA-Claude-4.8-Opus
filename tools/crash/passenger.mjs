@@ -201,7 +201,7 @@ await t.page.evaluate(async ([THROW, LEGACY]) => {
     if (!S || (e.vehicle !== S.v && e.other !== S.v)) return;
     S.maxHit = Math.max(S.maxHit, e.speed);
     if (S.mover && (e.vehicle === S.mover || e.other === S.mover)) S.mover = null;
-    if (e.speed > THROW && !S.early) throwNow('impact ' + e.speed.toFixed(1));
+    if (e.speed > THROW && !S.early && !S.own) throwNow('impact ' + e.speed.toFixed(1));
   });
   G.systems.push({ update() {
     if (!S) return;
@@ -221,6 +221,8 @@ await t.page.evaluate(async ([THROW, LEGACY]) => {
       if (S.t - S.pending > 60 || Math.hypot(v.vx, v.vz) < top * 0.6) throwNow('ghost, waited ' + (S.t - S.pending) + ' steps');
     }
     if (S.wreckAt && S.t === S.wreckAt) { v.wreck = true; throwNow('wreck'); }
+    // The driver's own throw (ent/player.ts driverThrow, Dec 5): the game throws her; the test only watches.
+    if (S.own && !S.thrown && p.vehicle !== v && p.lastDriverThrow) S.thrown = { t: S.t, why: 'game', before: Math.hypot(...p.lastDriverThrow.before), after: Math.hypot(...p.lastDriverThrow.car) };
     if (!S.thrown) {
       S.hist.push([v.vx, v.vz]); if (S.hist.length > 40) S.hist.shift();
       if (p.riding === v && seatSpot(v, S.seat, at)) { const per = p.person; per.x = at.x; per.y = at.y; per.z = at.z; per.h = v.h; per.pose = 'sit'; per.bench = true; per.speed = 0; }
@@ -254,7 +256,8 @@ await t.page.evaluate(async ([THROW, LEGACY]) => {
     seatIn(v, a, mover) {
       if (a.seat < 0) p.enter(v, true); else p.ride(v);
       const seats = PASSENGER_SEATS[v.spec.kind];
-      S = { early: a.early ?? 0, wall: a.wall ?? null, pending: 0, v, seat: Math.max(0, a.seat), across: a.seat < 0 ? -0.4 : seats[a.seat][0], along: -0.2 + (a.seat < 0 ? 0 : seats[a.seat][1]), wreckAt: a.wreck ? 3 : 0, mover: a.speed > 0 ? mover : null, speed: a.speed, t: 0, hist: [], frames: [], thrown: null, maxHit: 0, seatedSteps: 0 };
+      p.lastDriverThrow = null;
+      S = { own: !!a.own, early: a.early ?? 0, wall: a.wall ?? null, pending: 0, v, seat: Math.max(0, a.seat), across: a.seat < 0 ? -0.4 : seats[a.seat][0], along: -0.2 + (a.seat < 0 ? 0 : seats[a.seat][1]), wreckAt: a.wreck ? 3 : 0, mover: a.speed > 0 ? mover : null, speed: a.speed, t: 0, hist: [], frames: [], thrown: null, maxHit: 0, seatedSteps: 0 };
       return { kind: v.spec.kind, seats: seats.length };
     },
     run(n) { for (let i = 0; i < n; i++) G.tick(1 / 60); },
@@ -409,6 +412,9 @@ await crash('T-bone, in the striking car 30 m/s', { kind: 'sedan', ...SPOT, spee
 await crash('bus head-on 26 m/s', { kind: 'bus', ...start('bus', 3.1), speed: 26, seat: 0 }, { expectThrow: true });
 await crash('wreck at rest', { kind: 'sedan', ...SPOT, speed: 0, seat: 0, wreck: true }, { expectThrow: true });
 await crash('the driver, head-on 30 m/s', sedan(30, { seat: -1 }), { expectThrow: true });
+// The game's own rule for the driver (no throw from the test): out above THROW, in her seat below it.
+await crash('the driver, head-on 30 m/s, thrown by the game', sedan(30, { seat: -1, own: true }), { expectThrow: true });
+await crash('the driver, head-on 19 m/s, stays at the wheel', sedan(19, { seat: -1, own: true }), { expectThrow: false });
 
 await picture('shared-head-on-30', sedan(30, { early: 3, wall: W }), [0, 10, 22, 45]);
 await picture('head-on-30', sedan(30), [0, 8, 20]);

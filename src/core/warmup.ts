@@ -32,6 +32,38 @@ const pending: THREE.Object3D[] = [];
  */
 export function drawOnce(o: THREE.Object3D): void { pending.push(o); }
 
+const upload: THREE.Texture[] = [];
+const stand: THREE.Object3D[] = [];
+let primed = false;
+/**
+ * Something was just built out of sight (an interior near its door, a store's stock): scan for its programs on the next
+ * update instead of up to three seconds later, and send its textures to the GPU one per frame from now, so the frame
+ * that first shows it does not upload them all at once (a library entry was 160-200 ms of that).
+ */
+export function prime(o: THREE.Object3D): void {
+  primed = true;
+  const keys = new Set<string>();
+  o.traverse((c) => {
+    const m = (c as THREE.Mesh).material;
+    if (!m) return;
+    // One stand-in per material and vertex layout, drawn out of sight one a frame (see drawOnce): ANGLE makes the
+    // executable for a draw at its first draw, 100-300 ms for a room's worth at once, a few ms each spread out.
+    const mesh = c as THREE.Mesh;
+    if (mesh.isMesh && !(mesh as THREE.SkinnedMesh).isSkinnedMesh && !Array.isArray(m)) {
+      const k = m.uuid + ':' + variant(c);
+      if (!keys.has(k)) {
+        keys.add(k);
+        const inst = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh) : null;
+        const s = inst ? new THREE.InstancedMesh(mesh.geometry, m, 1) : new THREE.Mesh(mesh.geometry, m);
+        if (inst?.instanceColor) (s as THREE.InstancedMesh).instanceColor = inst.instanceColor;
+        s.castShadow = mesh.castShadow; s.renderOrder = mesh.renderOrder;
+        stand.push(s);
+      }
+    }
+    for (const x of Array.isArray(m) ? m : [m]) for (const v of Object.values(x)) if ((v as THREE.Texture)?.isTexture && !upload.includes(v as THREE.Texture)) upload.push(v as THREE.Texture);
+  });
+}
+
 /** What of an object goes into its program's key besides the material (three's WebGLPrograms.getParameters). */
 function variant(o: THREE.Object3D): number {
   const x = o as THREE.InstancedMesh & THREE.SkinnedMesh & { isBatchedMesh?: boolean };
@@ -39,6 +71,18 @@ function variant(o: THREE.Object3D): number {
   return (x.isInstancedMesh ? 1 : 0) | (x.instanceColor ? 2 : 0) | (x.isSkinnedMesh ? 4 : 0) | (x.isBatchedMesh ? 8 : 0)
     | (mo?.position ? 16 : 0) | (mo?.normal ? 32 : 0) | (mo?.color ? 64 : 0) | (a?.color ? (a.color.itemSize === 4 ? 128 : 256) : 0)
     | (a?.uv1 ? 512 : 0) | (a?.uv2 ? 1024 : 0) | (a?.uv3 ? 2048 : 0) | (a?.tangent ? 4096 : 0) | ((o as THREE.Points).isPoints ? 8192 : 0) | ((o as THREE.Sprite).isSprite ? 16384 : 0);
+}
+
+const twoPass = (m: THREE.Material): boolean => m.transparent && m.side === THREE.DoubleSide && !m.forceSinglePass;
+
+/**
+ * A see-through, double-sided, unlit material that does not write depth looks the same drawn in one pass as in three's
+ * two (back faces, then front): its layers are one colour, and alpha blending of equal layers does not depend on
+ * order. One pass halves its draws and stops three re-resolving its program twice per draw (the side flip bumps
+ * needsUpdate). Glow beams, rings and cards are like this; lit glass keeps its two passes.
+ */
+function single(m: THREE.Material): void {
+  if (twoPass(m) && !m.depthWrite && (m as THREE.MeshBasicMaterial).isMeshBasicMaterial) m.forceSinglePass = true;
 }
 
 export class ShaderWarmup {
@@ -79,6 +123,9 @@ export class ShaderWarmup {
       this.game.scene.add(o);
       this.once.push({ o, n: ONCE_FRAMES });
     }
+    if (upload.length) { const tx = upload.shift() as THREE.Texture; if (tx.image && tx.version > 0 && !(tx as THREE.Texture & { isRenderTargetTexture?: boolean }).isRenderTargetTexture) try { this.game.renderer.initTexture(tx); } catch { /* not uploadable yet */ } }
+    if (stand.length) pending.push(stand.shift() as THREE.Object3D);
+    if (primed) { primed = false; this.next = 0; }
     if (!this.ok || this.busy) return;
     const now = performance.now();
     if (now < this.next) return;
@@ -93,6 +140,7 @@ export class ShaderWarmup {
       // One material on a plain mesh and an instanced one, or on geometries with and without vertex alpha, needs a
       // program for each: the variants of each material are told apart by what of the object goes into the key.
       const s = variant(o);
+      if (Array.isArray(m)) { for (const x of m) single(x); } else single(m);
       let n = false;
       if (Array.isArray(m)) { for (const x of m) if (this.fresh(x, s)) n = true; } else n = this.fresh(m, s);
       if (n) list.push(o);
@@ -104,6 +152,10 @@ export class ShaderWarmup {
   /** True the first time this material is met in this variant (or again after its version changed). */
   private fresh(m: THREE.Material, s: number): boolean {
     let e = this.seen.get(m);
+    // three draws a transparent double-sided material twice (back faces, then front) and flips `side` with
+    // needsUpdate for each pass, so its version climbs every frame: that is not a change of program. Without this the
+    // glass and glow materials were sent for compiling again at every scan (845 objects in 30 s at the plaza).
+    if (e && e.v !== m.version && twoPass(m)) e.v = m.version;
     if (!e || e.v !== m.version) { e = { v: m.version, s: [] }; this.seen.set(m, e); }
     if (e.s.includes(s)) return false;
     e.s.push(s);

@@ -151,8 +151,8 @@ export class PlacesPanel {
 
   /** Rebuild the list: for the query and category, nearest first. */
   refresh(): void {
-    // A phone starts with the panel folded (the map is the page); known only once the menu is first opened.
-    if (!this.decided) { this.decided = true; this.fold(this.game.input.touch); }
+    // A phone (or any window under 700 px wide) starts with the panel folded (the map is the page); known only once the menu is first opened.
+    if (!this.decided) { this.decided = true; this.fold(this.game.input.touch || window.innerWidth < 700); }
     const p = this.game.player, all = this.todo.places();
     if (this.gigs) { this.refreshGigs(); return; }
     if (this.events) { this.refreshEvents(); return; }

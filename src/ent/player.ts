@@ -48,6 +48,12 @@ const REACH = 3.2;
 const SINK_HOLD = 0.3;
 /** Leaving a car faster than this is a bail-out, not an exit. */
 const BAIL_SPEED = 6;
+/**
+ * A crash this hard (m/s, the impact event's speed) throws the driver out too, by the passengers' rule (net/ride.ts
+ * THROW_IMPACT, Player.eject). Not in a race, the derby, a job or any other activity (todo.busy), where a wreck is the
+ * game, and never in kid-friendly mode.
+ */
+const DRIVER_THROW = 22;
 /** Landing speed (m/s) where it starts to hurt: a drop of about 3.8 m, just more than the tallest ramp. */
 const HARD_LANDING = 13;
 /** The start point, and where Mercy General sends her home to: block (5, 6), south sidewalk. */
@@ -178,6 +184,12 @@ export class Player implements PlayerApi {
     onMyLook((l) => { this.person.look = toStyled(l); });
     this.weapons = new Weapons(game);
     this.boats = new Boats(game);
+    game.on('impact', (e) => {
+      const v = this.car;
+      if (!v || this.mode !== 'drive' || (e.vehicle !== v && e.other !== v) || e.speed <= DRIVER_THROW || this.throwAt >= 0) return;
+      if (kid.on || this.boats.has(v) || game.todo?.busy || v.sunk) return;
+      this.throwAt = game.time;
+    });
     this.person.health = this.health;
   }
 
@@ -450,6 +462,9 @@ export class Player implements PlayerApi {
     // Squeezed against a wall the camera ends up inside her head; it says so, and she steps out of the picture.
     if (this.mode !== 'drive') this.person.visible = !this.game.cam.tooClose;
 
+    if (this.mode === 'drive' && this.car) this.driverThrow(this.car);
+    else { this.throwAt = -1; this.hist.length = 0; }
+
     switch (this.mode) {
       case 'foot': if (this.atTable) { this.vx = this.vy = this.vz = 0; this.grounded = true; this.airT = 0; } else this.onFoot(dt); break;
       case 'enter': this.toDoor(dt); break;
@@ -462,6 +477,35 @@ export class Player implements PlayerApi {
     }
     this.lungs(dt);
     this.person.health = this.health;
+  }
+
+  /** When a hard crash was heard (game.time), or -1; and the car's recent velocities, to know its speed before the hit. */
+  private throwAt = -1;
+  private readonly hist: [number, number, number][] = [];
+  /** For the tests: the last driver throw ({ before, car } velocities). */
+  lastDriverThrow: { before: number[]; car: number[] } | null = null;
+
+  /** The driver's half of a hard crash: out through an opening a frame after the hit, as a passenger would be (eject). */
+  private driverThrow(v: Vehicle): void {
+    const now = this.game.time;
+    if (this.throwAt < 0) {
+      this.hist.push([now, v.vx, v.vz]);
+      while (this.hist.length && now - this.hist[0][0] > 0.7) this.hist.shift();
+      return;
+    }
+    if (now - this.throwAt < 0.03 && !(v.wreck)) return;
+    // The fastest it went lately, if the hit slowed it; else (shoved) the velocity furthest from its speed now.
+    let top = 0, far = 0, bx = v.vx, bz = v.vz, tx = bx, tz = bz, fx = bx, fz = bz;
+    for (const [, hx, hz] of this.hist) {
+      const sp = hx * hx + hz * hz, d = (hx - v.vx) ** 2 + (hz - v.vz) ** 2;
+      if (sp > top) { top = sp; tx = hx; tz = hz; }
+      if (d > far) { far = d; fx = hx; fz = hz; }
+    }
+    if (Math.hypot(v.vx, v.vz) < Math.sqrt(top) * 0.8) { bx = tx; bz = tz; } else { bx = fx; bz = fz; }
+    this.throwAt = -1; this.hist.length = 0;
+    this.lastDriverThrow = { before: [+bx.toFixed(1), +bz.toFixed(1)], car: [+v.vx.toFixed(1), +v.vz.toFixed(1)] };
+    this.damage(6);
+    this.eject(v, bx, bz);
   }
 
   private onFoot(dt: number): void {

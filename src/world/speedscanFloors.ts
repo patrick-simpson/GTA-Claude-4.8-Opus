@@ -20,7 +20,7 @@ export const FLOORS: FloorDef[] = [
   { id: 'reno', y: 129.2, label: '34', name: '34 · Under renovation', fp: F33 },
   { id: 'ceo', y: 266, label: '70', name: "70 · The CEO's office", fp: F26 },
 ];
-const SECTIONS: number[][] = [[-33, 33, -36, 6, 15, 160], [-33, 33, -36, 6, 163, 190], [-29, 29, -33, 3, 190, 262], [-26, 26, -31, 1, 262, 322]];
+const SECTIONS: number[][] = [[-33, 33, -36, 6, 15, 160], [-33, 33, -36, 6, 163, 190], [-29, 29, -33, 3, 190, 262], [-26, 26, -31, 1, 262, 322.1]]; // top: the roof deck (LEVELS R, 322.1), so she stands on it, not 10 cm into it
 const CAR_Z = -3.3, CAR_W = 2.6, DOOR_W = 1.3, CARS = [-4.125, 4.125];
 
 /** The tower above the podium as solid boxes (model frame: x0, x1, z0, z1, y0, y1), the floors' gaps cut and walled, the lift core in each. */

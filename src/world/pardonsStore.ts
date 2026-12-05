@@ -12,6 +12,7 @@
 // camera under the ceiling (camera.ts ducks under anything solid above it).
 
 import * as THREE from 'three';
+import { prime } from '../core/warmup';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Game } from '../core/game';
@@ -368,7 +369,8 @@ export class PardonsStore {
     this.interior.add(this.stock.group);
     this.finds = new PardonsFinds(this.game);
     this.stock.group.add(this.finds.group);
-    void this.stock.load().then(() => { if (this.stock?.layout) this.finds?.setLayout(this.stock.layout); });
+    prime(this.interior);
+    void this.stock.load().then(() => { if (this.stock?.layout) this.finds?.setLayout(this.stock.layout); if (this.interior) prime(this.interior); });
     this.doors();
     // Props: the road sign, corrals, lamp standards (one geometry each, placed by matrix).
     const at = (x: number, z: number, rot: number) => new THREE.Matrix4().makeRotationY(rot).setPosition(x, this.Y, z);

@@ -747,7 +747,9 @@ void main() {
   vec2 sg = swellG(p, t, length(toCam.xz));
   vec3 N = normalize(vec3(-g.x * 26.0 * near - sg.x, 1.0, -g.y * 26.0 * near - sg.y));
 
-  float off = smoothstep(-8.0, 190.0, sd);
+  // The shallows' green over the sand, then the Sound's dark teal within a hundred-odd metres (it used to take 190 m and a
+  // brighter, pool-like aqua, so the whole view from the bridge's foot was a swimming pool).
+  float off = smoothstep(-8.0, 130.0, sd);
   vec3 col = mix(mix(uShallow, uShallowN, uNight), mix(uDeep, uDeepN, uNight), pow(off, 0.62));
   // The river below the dam, the stream and the lake are the river's colour, easing into the sea's at their mouths.
   float fresh = riv * smoothstep(-40.0, -110.0, csM);
@@ -1204,7 +1206,7 @@ class Ground implements WorldPart {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
       uTime: { value: 0 }, uNight: { value: 0 },
       uLight: { value: new THREE.Vector3(0.5, 0.6, 0.62).normalize() },
-      uShallow: C(0x43b5a4), uDeep: C(0x1b4f68), uShallowN: C(0x0c2c36), uDeepN: C(0x050b18),
+      uShallow: C(0x2f8c86), uDeep: C(0x1b4f68), uShallowN: C(0x0c2c36), uDeepN: C(0x050b18),
       uFoam: C(0xf7f0dd), uGlint: { value: new THREE.Color() },
       uNoise: { value: this.mats.tex.noise },
     };

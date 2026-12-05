@@ -22,6 +22,7 @@ import { places, type Place } from '../world/business';
 import { groundAt } from '../world/plan';
 import { STREETS_NEW } from '../world/streets';
 import { ROOM_Y, neonTex } from '../world/nightRooms';
+import { prime } from '../core/warmup';
 import { buildCivicRoom, type BoardRow, type CivicFolk, type CivicRoom, type Spot } from '../world/civicRooms';
 import { BOARD_ROWS, BOOKS, CARD, CIVICS, CIVIC_IDS, DEPOT, DESK_LINES, DONATE, EXHIBITS, KEY_BOOKS, KEY_PLAQ, KEY_STAMP, MUSEUM_STAMP, STAMP_LIBRARY, STAMP_MUSEUM, openAt, popcount, type CivicDef, type CivicId } from './civicData';
 import { fmtOpen } from './nightData';
@@ -200,6 +201,7 @@ export class Civic {
     room.group.position.set(vn.ox, ROOM_Y, vn.oz);
     room.group.visible = false;
     g.scene.add(room.group);
+    prime(room.group);
     if (!vn.boxed) {
       vn.boxed = true;
       const c = g.col, x0 = vn.ox - s.w / 2, x1 = vn.ox + s.w / 2, z0 = vn.oz, z1 = vn.oz + s.d, Y = ROOM_Y;

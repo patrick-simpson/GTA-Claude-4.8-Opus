@@ -820,6 +820,10 @@ export class Vehicles implements VehiclesApi {
     if (local) {
       this.envRT = new THREE.WebGLCubeRenderTarget(ENV_SIZE, { type: THREE.HalfFloatType, generateMipmaps: false });
       this.envCam = new THREE.CubeCamera(0.5, 600, this.envRT);
+      // The materials hold the cube from the start (black until the first capture, a few frames in), so their program
+      // is the one the background warm-up compiles with the town's. Switching it in at the first capture made three
+      // build a new program for the cars in that frame: a 600-800 ms freeze early in every visit at high quality.
+      this.envRT.texture.needsPMREMUpdate = true;
     }
     sheen(this.glassMat, this.sky, 'glass', 0.04 * k, 0.75 * k, 0.2 * k, 0.44 * k);
     sheen(this.glassTintMat, this.sky, 'glass', 0.04 * k, 0.75 * k, 0.2 * k, 0.44 * k);
@@ -2045,13 +2049,13 @@ export class Vehicles implements VehiclesApi {
     if (!ok) { sheet.source.dataReady = true; sheet.needsUpdate = true; }
   }
 
-  /** Enrol a material for the local reflection cube: it takes the cube (at this strength) once the first capture is in. */
+  /** Enrol a material for the local reflection cube: it reads the cube (at this strength) from the start. */
   private mirror<T extends THREE.MeshStandardMaterial>(m: T, intensity: number): T {
     if (!this.envRT) return m;
     this.envMats.push(m);
     this.envBase.push(intensity);
     m.envMapIntensity = intensity * (1 - ENV_NIGHT * this.envNight);
-    if (this.envFace >= 0) m.envMap = this.envRT.texture;
+    m.envMap = this.envRT.texture;
     return m;
   }
 
@@ -2090,7 +2094,7 @@ export class Vehicles implements VehiclesApi {
     for (const o of hidden) o.visible = true;
     if (this.envFace === 6) {
       rt.texture.needsPMREMUpdate = true;
-      if (first) for (const m of this.envMats) { m.envMap = rt.texture; m.needsUpdate = true; }
+      if (first) for (const m of this.envMats) if (m.envMap !== rt.texture) { m.envMap = rt.texture; m.needsUpdate = true; }
     }
     this.envMs = performance.now() - t0;
     if (!first && this.envMs > this.envMax) this.envMax = this.envMs;

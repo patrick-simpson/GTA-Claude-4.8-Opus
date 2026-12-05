@@ -493,17 +493,19 @@ export class CameraRig implements CameraApi {
   private openYaw(h: number): number {
     const p = this.game.player.person;
     const py = p.y + SHOULDER * p.look.height, want = FOOT_DIST * ZOOM[this.zoom];
-    let best = h, room = 0;
+    let best = h, room = 0, behind = 0;
     for (let i = 0; i < 16; i++) {
       // 0, -22, +22, -45, +45 ... 180 degrees.
       const yaw = h + Math.ceil(i / 2) * (Math.PI / 8) * (i % 2 ? -1 : 1);
       const r = this.reach(p.x, py, p.z, yaw, FOOT_PITCH, want);
-      // Straight behind her is worth a shorter boom: it is the view the level
-      // was laid out for, and the camera eases back out as soon as she moves.
-      if (r > want * (i ? 0.95 : 0.38)) return wrapAngle(yaw);
+      if (r > want * 0.95) return wrapAngle(yaw);
+      if (!i) behind = r;
       if (r > room) { room = r; best = yaw; }
     }
-    return wrapAngle(best);
+    // Nowhere with a full boom: straight behind her is worth a shorter one (the view the level was laid out for, and
+    // the camera eases back out as soon as she moves). It used to win at 38% even with a full boom a quarter turn
+    // away, and at the hospital door that put the lens in the back of her head after every respawn.
+    return wrapAngle(behind > want * 0.38 && behind > room * 0.6 ? h : best);
   }
 
   /** Is a tree, a lamp post or the like standing between the lens and a point? Thin props do not stop the boom, so this is only asked when it matters. */

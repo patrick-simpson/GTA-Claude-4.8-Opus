@@ -443,6 +443,13 @@ export class Ragdolls {
     // The car she was thrown out of: never back through its body (it may spin, or be shown a little late, into her).
     const car = r.opts.car;
     if (car && r.t < 4) { if (car.removed) r.opts.car = undefined; else this.keepOut(r, car); }
+    // Any other car she flies into: the same box, so a body no longer passes through a parked car (cheap: a
+    // distance check per car; the whole box test only for the one or two within reach).
+    for (const v of this.game.vehicles.list) {
+      if (v === car || v.removed) continue;
+      const dx = r.x - v.x, dz = r.z - v.z, reach = v.hl + 0.6;
+      if (dx * dx + dz * dz < reach * reach) this.keepOut(r, v);
+    }
 
     // Ground: a plane under the body, so a slope tips it as it lands.
     const ga = groundAt(r.x + 0.5, r.z), gb = groundAt(r.x, r.z + 0.5);

@@ -539,6 +539,9 @@ export class Remote {
     // they sit follows from the car), so the earlier one can be far back down the road, and the halfway point between
     // it and where they got out (or were thrown out) is anywhere: through the car, often.
     if ((a.mode === PlayerMode.Passenger) !== (b.mode === PlayerMode.Passenger)) return -1;
+    // The same at the wheel: a driver's frames place the car's middle, the next on-foot frame her beside the door. Blended,
+    // she glided out sideways through the door with the car's speed (getting out with F slid on other screens).
+    if ((a.mode === PlayerMode.Driving) !== (b.mode === PlayerMode.Driving)) return -1;
     c.x = a.x + (b.x - a.x) * k; c.y = a.y + (b.y - a.y) * k; c.z = a.z + (b.z - a.z) * k;
     c.yaw = a.yaw + angleDiff(a.yaw, b.yaw) * k;
     c.vx = a.vx + (b.vx - a.vx) * k; c.vz = a.vz + (b.vz - a.vz) * k;

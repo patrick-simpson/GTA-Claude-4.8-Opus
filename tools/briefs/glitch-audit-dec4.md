@@ -13,9 +13,11 @@ lack of budget: trains/ferries/taxi rides, races/derby, missions and jobs, shops
 fire, seasons other than the date's real winter (and `season=summer` for water). No console warnings and no console errors
 appeared in any run.
 
-Not re-measured but still broken per the lead (see `quality-dec4.md`): drivers never thrown in a crash; a ragdoll passes through
-other cars; getting out with F slides on other screens; test weather "clear" still snows (it is the winter season, not a bug of
-weather); casino leftovers (hard to spot by day, win badge covers the cards ~2 s, poker table decor only, boxy slot cabinets).
+Round 2 (unit 6, Dec 5): drivers are now thrown above the passengers' 22 m/s (`ent/player.ts` driverThrow, by Player.eject; not in a
+race, the derby, a job or kid mode; `tools/crash/passenger.mjs` has two new driver cases, both PASS); a ragdoll is kept out of every
+car near it (`ent/ragdoll.ts`, a cheap distance check); getting out with F no longer blends the car's middle into the on-foot frame
+on other screens (`net/remote.ts`, as passengers already were; NOT re-measured with two browsers); test weather "clear" does stop
+the falling snow (`scratch/fix6/clear.mjs`): the white town is the season's, now said on `setWeather` in `src/boot.ts`. Still open: casino leftovers (hard to spot by day, win badge covers the cards ~2 s, poker table decor only, boxy slot cabinets).
 
 Size: S under an hour, M a few hours, L a day. "Blender" = needs the laptop's Blender.
 
@@ -87,7 +89,7 @@ Size: S under an hour, M a few hours, L a day. "Blender" = needs the laptop's Bl
   the map (or behind a "?" button); give the legend and Places panel their own space on narrow cards.
 
 ### 6. Pause card on a phone: tabs cut off, buttons crowded  [M]
-- **Status: FIXED (tabs, footer): `ui/menu.css` under 560 px the tab row scrolls sideways with smaller tabs and the footer buttons stay on one line (`scratch/fix5/ui_t360_after.png`). LEFT: Places as a drawer on phones.**
+- **Status: FIXED (tabs, footer): `ui/menu.css` under 560 px the tab row scrolls sideways with smaller tabs and the footer buttons stay on one line (`scratch/fix5/ui_t360_after.png`). Places: FIXED (round 2): the panel already folded to a tab on touch screens; `ui/places.ts` now also starts it folded in any window under 700 px (`scratch/fix6/ui_p_pause.png`).**
 - Sees: at 360x640 the dossier shows only Map, Progress, Stats and half of Settings; Controls, Wardrobe and Unlocks (tabs 5-7) are
   off the right edge. The Places panel covers most of the map and the Resume / New Game / Watch the Trailer row is cramped
   (Watch the Trailer wraps to three lines). Same at 844x390 (landscape): the card fits but the text is tiny.
@@ -103,7 +105,7 @@ Size: S under an hour, M a few hours, L a day. "Blender" = needs the laptop's Bl
   radar. Fix: shrink the card under 800 px and keep it above the radar. (hud.ts is off limits to this audit, so only noted.)
 
 ### 8. After a respawn the camera sits inside the player's head (headless figure)  [S]
-- **Status: LEFT: not reproduced as a camera fault: in `h_after.png` the head is under the CLOCKED OUT stamp, the camera is at the normal boom. If real it is in `ent/player.ts` (off limits).**
+- **Status: FIXED (round 2): reproduced (`scratch/fix6/respawn.mjs`): after the hospital the boom was 1.86 m at head height and stayed there (foot and car deaths). Cause: `core/camera.ts` openYaw took straight-behind at 38% of the boom before looking to the sides. Now a full boom anywhere wins; after: 4.31 m, a three-quarter view (`scratch/fix6/rs_after_foot_30.png`). Drowning at sea was already fine (4.51 m).**
 - Sees: after "CLOCKED OUT" the new body is seen from behind with no head, the camera at neck height right behind the shoulders,
   for about a second or more.
 - Repro: `a20.mjs`: `player.health = 0`, 5 steps, then 60 steps; `scratch/audit4/h_after.png`.
@@ -120,7 +122,7 @@ Size: S under an hour, M a few hours, L a day. "Blender" = needs the laptop's Bl
   object this is I did not identify; it is at x 27, z 86 to 90.
 
 ### 10. Long frames the first time something is built  [M]
-- **Status: LEFT: needs per-store/car-kind idle pre-warm work (M); not attempted this round.**
+- **Status: PART FIXED (round 2). The audit's numbers were taken with the test clock frozen, which starves the shader warm-up (it runs on real time); in the real loop (`scratch/fix6/real.mjs`) a first drive is no hitch (max 43 ms). Walk-ups (`scratch/fix6/approach.mjs`, real loop, 8 m/s): library entry 169-189 ms -> gone (worst 15 ms at the door), by `core/warmup.ts` prime(): a room built near its door is drawn out of sight one material a frame and scanned at once. Also stopped the warm-up re-sending ~17 materials every second (845 objects in 30 s -> 35): three's two-pass draw of see-through double-sided materials bumps their version every frame; glows now draw in one pass. LEFT: Pardon's 240-263 ms at 35 m as the glass view opens (prime() on the interior did not move it); a 180-230 ms frame now and then in the cars' reflection cube (`ent/vehicle.ts` reflect) on the walk.**
 - Sees: a hitch of about half a second the first time you walk up to Pardon's, enter the library, or drive each car kind.
 - Evidence (tick only, frozen clock, so a real run is worse): Pardon's first approach 463 ms; library first entry 530 ms; first
   drive of a sedan 810 ms, a sports car 646 ms (and 104 ms the second kind), Bolt 844 ms, coupe 272 ms; SpeedScan floor 12 first
@@ -129,7 +131,7 @@ Size: S under an hour, M a few hours, L a day. "Blender" = needs the laptop's Bl
   seconds before the door or when a kind is first seen on the street, as `assets.ts` does for downloads.
 
 ### 11. Player stands 4 cm into the lobby floor  [S]
-- **Status: FIXED: `world/plan.ts` `setGroundExtra2` + `speedscanInterior.ts`: lobby footprint ground is 0.2; player y 0.2 in `a1_ss.mjs`. Roof deck (322.0 vs 322.1) LEFT.**
+- **Status: FIXED: `world/plan.ts` `setGroundExtra2` + `speedscanInterior.ts`: lobby footprint ground is 0.2; player y 0.2 in `a1_ss.mjs`. Roof deck: FIXED (round 2): `speedscanFloors.ts` tower top 322.1, player at 322.1 at four deck spots (`scratch/fix6/roof.mjs`).**
 - Evidence: player `y` = 0.16 inside the lobby while the lobby floor and its walkers are at 0.2 (`LEVELS[0].y`,
   `speedscanInterior.ts:31`); on the roof deck the player is at 322.0 while the deck is 322.1. Feet clip the floor and the shadow
   line looks off. Cause: the player's ground height comes from the street (0.16) and is not lifted for the interior. Fix: use the
@@ -177,7 +179,7 @@ Size: S under an hour, M a few hours, L a day. "Blender" = needs the laptop's Bl
 ## D. Look and consistency out in the streets
 
 ### 17. Opaque flat aqua water under the bridge  [S]
-- **Status: LEFT: tint lives in the `ground.ts` water shader; needs a look with the bridge pictures.**
+- **Status: FIXED (round 2): `world/ground.ts` sea shallows a colder, darker green (0x2f8c86 for 0x43b5a4) reaching the Sound's teal within ~130 m of the sand (was 190): `scratch/fix6/water_bridge_before.png` / `_after.png` (open sea `water_sea_before.png` unchanged).**
 - Sees: at the Perpetual Bridge the sea is a bright opaque turquoise (cartoon pool), unlike the dark teal of the Sound a block
   away, with the swimmer visible as a pale ghost through it. Repro: `teleport(0,-560,0)`; `scratch/audit4/v_bridge.png`.
   Cause: probably the shallow-water tint in `src/world/sea.ts` (depth blend too strong near the bridge).
@@ -203,9 +205,11 @@ Size: S under an hour, M a few hours, L a day. "Blender" = needs the laptop's Bl
 
 ## E. To check by hand (my test could not tell)
 
+- **Checked (round 2): from the real dock (13, 560) the speedboat floats (y -0.8, hull above the water, `scratch/fix6/boat_dock.png`) and drives; the sunk boats were the test's spawn path. It stops dead when steered under the pier's deck (pilings), as it should.**
 - Boats: `drive('speedboat')` and `drive('jetski')` from a swimming start left the boat 1.4 to 2.8 m under the water with the
   Breath and Stamina bars up and 0 mph; the boat was never visible above the surface (`s_speedboat.png`). Probably my spawn
   path (the rental dock is the real way to get a boat) but worth one real run from the rental dock.
+- **Checked (round 2): not a bug. (27..30, -270) is the hedge of the Gull Heights allotments, off the road (`scratch/fix6/stop273.png`); the test drove across a lawn into it.**
 - Driving an unsteered car straight from (27,-300) +z stops after 27 m at about (30,-273) in 13 s; frames spike there
   (121 to 228 ms). Something is blocking or spawning there (`a17.mjs`). Not known whether it is real.
 - The glass facades: a downtown tower west of the casino approach showed the street reflected in it as a teal ghost city
@@ -220,3 +224,15 @@ Size: S under an hour, M a few hours, L a day. "Blender" = needs the laptop's Bl
 - Swimming far out, washing up at the pier after a minute (cash -12), the death card and photo mode panel.
 - Weather (rain, fog) and night: roads wet, drops visible; lights fine.
 - Console: 0 errors, 0 warnings in all runs.
+
+---
+
+## G. Round 2 (unit 6, Dec 5), new items
+
+- **Warm-up re-compiling every second: FIXED** (see item 10). `scratch/fix6/mat.mjs` counts it; `who.mjs` names the setter.
+- NEW, LEFT: a car's reflection cube (`ent/vehicle.ts` reflect) costs 180-230 ms on some frames during a fast walk-up (the first
+  view of something behind the camera); seen in most `approach.mjs` runs, not isolated.
+- NEW, LEFT: washed up at the bridge's foot (a drowning test at (0,-560)) the camera sat 0.36 m from her for about 1.5 s while she
+  lay on the deck; the wash-up from the open sea is fine.
+- NOT DONE this round (budget): trains, buses, taxis/fast travel pictures, races/derby, shops/wardrobe, radio, police chases and the
+  helicopter, fire and explosions; Blender items 14, 18 and the confetti floor on 34.

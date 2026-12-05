@@ -66,6 +66,10 @@ const hooks = {
   },
   teleport(x: number, z: number, h = 0): void { game.player.teleport(x, z, h); game.cam.snap(); },
   setTime(hour: number): void { game.sky.ask(hour); },
+  /**
+   * Set the weather at once. 'clear' stops anything falling (checked Dec 5: flakes off within a frame); the snow LYING on
+   * the town is the season's, not the weather's: boot with ?season=summer (or spring, autumn) for a town without it.
+   */
   setWeather(w: Weather): void { game.sky.ask(null, w, true); },
   setHeat(n: number): void { game.player.heat = Math.max(0, Math.min(5, n)); },
   /** The bridge and the mainland's unlock state (src/world/progress.ts): progress.add(points), .spans, .stage, .goal(). */
