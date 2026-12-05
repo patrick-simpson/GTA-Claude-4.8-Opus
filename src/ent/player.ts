@@ -22,6 +22,7 @@ import { Boats, type Boat } from './boat';
 import { trains } from '../world/train';
 import { rentalHook } from '../world/rentals';
 import { isCycleKind } from './vehicleSpecs';
+import { BELT, CAB_FRONT } from './ragdoll';
 
 const RADIUS = 0.35;
 const WALK = 1.8, JOG = 4.3, SPRINT = 7;
@@ -373,6 +374,64 @@ export class Player implements PlayerApi {
     const done = (): void => { this.vx = this.vz = this.vy = 0; this.grounded = true; this.restT = 0; };
     if (car) rag.hitByCar(this.person, car.vx, car.vz, { always: true, silly: false, onDone: done });
     else rag.throwOut(this.person, vx, vy, vz, { always: true, silly: false, onDone: done });
+  }
+
+  /**
+   * Thrown out of a car by a very hard crash or its wreck (net/ride.ts): one rule for whoever sits in it, at the wheel or
+   * not. (bx, bz) is how fast the car was going just before the hit: the body keeps that, the car does not, so what
+   * throws her is the difference. She leaves through an opening, never a panel: stopped dead nose-first she goes out
+   * over the bonnet through the windshield; anything else (a side hit, a rear hit, a roll, a wreck) out of her own
+   * side, or through the windshield if that side is up against something. The flight starts from a point already
+   * clear of the body, and the ragdoll is told which car she came out of so it never passes back through it.
+   * `across`, `along`: her seat, meters from the middle line (+ toward the passenger side; the driver's is negative) and
+   * from the middle of the car (+ forward).
+   */
+  eject(v: Vehicle, bx: number, bz: number, across = -0.4, along = -0.2): void {
+    if (v !== this.car && v !== this.rideCar) return;
+    if (v === this.car && this.boats.has(v)) { this.exit(); return; }
+    const per = this.person, spec = v.spec, s = Math.sin(v.h), c = Math.cos(v.h);
+    this.release(v);
+    // Forward (s, c); toward the passenger side (-c, s), as ent/occupants.ts has it.
+    const dvx = bx - v.vx, dvz = bz - v.vz;
+    const fwd = dvx * s + dvz * c, side = -dvx * c + dvz * s;
+    const up = Math.abs(v.roll) < 1.1 && Math.abs(v.pitch) < 0.9;
+    const belt = v.y + spec.height * BELT;
+    const flatNose = spec.kind === 'bus' || spec.kind === 'van';
+    let sx: number, sy: number, sz: number, ox: number, oz: number;
+    const at = (along: number, out: number, y: number): void => {
+      sx = v.x + s * along - c * out; sz = v.z + c * along + s * out; sy = y;
+    };
+    // Her own side (the driver's is the left; a middle seat goes by the way the hit carries her), if there is room there.
+    const mine = across > 0.05 ? 1 : across < -0.05 ? -1 : side >= 0 ? 1 : -1;
+    const out = v.hw + 0.55, at0 = clamp(along, -v.hl + 0.5, v.hl - 0.5);
+    const spot = { x: v.x + s * at0 - c * mine * out, z: v.z + c * at0 + s * mine * out };
+    const sideOk = !(up && fwd > 6 && fwd > Math.abs(side) * 1.2) && this.clear(spot, v);
+    if (sideOk) {
+      // Out of her side: a side hit, a rear hit, a roll, a wreck.
+      at(at0, mine * out, Math.max(belt - 0.15, v.y + 0.7)); ox = -c * mine; oz = s * mine;
+    } else {
+      // Head-on (or her side is against whatever hit it): through the windshield and over the bonnet; a flat-nosed van
+      // or bus, out of the front at the glass. Never across the car through the other seats and the far door.
+      if (flatNose) at(v.hl + 0.45, across * 0.5, v.y + spec.height * 0.55);
+      else at(v.hl * CAB_FRONT + 0.45, across * 0.5, belt + 0.42);
+      ox = s; oz = c;
+    }
+    sy = Math.max(sy!, groundAt(sx!, sz!) + 0.55);
+    // The car's own speed now, plus the push away from it: harder the harder the stop, but never back into it.
+    const hard = Math.hypot(dvx, dvz);
+    const push = 2.4 + Math.min(hard, 30) * 0.45;
+    let vx = v.vx + ox! * push, vz = v.vz + oz! * push;
+    vx += s * fwd * 0.35; vz += c * fwd * 0.35;
+    const vy = 2.6 + Math.min(hard, 30) * 0.1;
+    per.x = sx!; per.z = sz!; per.h = v.h;
+    per.y = Math.max(groundAt(sx!, sz!), sy - 1);
+    this.safeT = 1;
+    this.vx = vx; this.vz = vz; this.vy = vy;
+    this.grounded = false; this.swimming = false;
+    this.mode = 'tumble'; this.goal = null; this.restT = 0; this.nearVehicle = null;
+    const done = (): void => { this.vx = this.vz = this.vy = 0; this.grounded = true; this.restT = 0; };
+    this.game.people.rag.throwOut(per, vx, vy, vz, { always: true, silly: false, onDone: done, car: v, at: { x: sx!, y: sy, z: sz! } });
+    this.game.cam.shake(clamp(hard / 30, 0.25, 0.7));
   }
 
   /** In the air (or rolling) as a ragdoll: her position is its business until it lands. */

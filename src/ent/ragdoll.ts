@@ -25,13 +25,26 @@
 // after getting up (character.ts), the odd pun toast, and numbers for the menu's incident form.
 
 import * as THREE from 'three';
-import type { Person } from '../core/api';
+import type { Person, Vehicle } from '../core/api';
 import type { Game } from '../core/game';
 import { clamp, hash2, pickRand } from '../core/util';
 import { groundAt } from '../world/plan';
 import { waterLevelAt } from '../world/mainland';
 import { DUCK as BIG_DUCK } from '../world/duckState';
 import { CH, HIP, NCH, ragAttach, ragDetach, ragPose } from './character';
+
+/**
+ * The top of a car's body at `along` meters from its middle (+ forward): the roof over the cabin, the belt line (bonnet,
+ * boot) ahead of the windshield and behind the rear glass; a van or a bus is all cabin. Player.eject starts a
+ * windshield exit over the bonnet, just ahead of the cabin.
+ */
+export function carTop(v: Vehicle, along: number): number {
+  const sp = v.spec, k = sp.kind;
+  if (k === 'bus' || k === 'van' || along < v.hl * CAB_FRONT && along > -v.hl * CAB_REAR) return v.y + sp.height;
+  return v.y + sp.height * BELT;
+}
+/** The belt line (bonnet and door tops) as a share of a car's height; the cabin's front and rear as shares of half its length. */
+export const BELT = 0.62, CAB_FRONT = 0.3, CAB_REAR = 0.72;
 
 const STEP = 1 / 60;
 /** A little floatier than the real thing: the flight should be readable, and long enough to enjoy. */
@@ -84,6 +97,10 @@ export interface RagOpts {
   silly?: boolean;
   /** Ignore the camera-distance rule (the player, whose flight the camera is following anyway). */
   always?: boolean;
+  /** Thrown out of this car (Player.eject): kept out of its body while it flies, so a spinning car never passes through her. */
+  car?: Vehicle;
+  /** Where the centre of mass starts, if not over her feet (a point already clear of the car she came out of). */
+  at?: { x: number; y: number; z: number };
 }
 
 interface Rag {
@@ -218,6 +235,7 @@ export class Ragdolls {
         face: -1, h: 0, py0: 0, py1: 0, wet: false, ducked: false, landed: 'ground', sx: p.x, sz: p.z, seat: null,
         opts, seed: p.id * 7 + Math.floor(this.game.time * 13), remote: false,
       };
+      if (opts.at) { r.x = opts.at.x; r.y = opts.at.y; r.z = opts.at.z; }
       ragPose(p, r.ch);
       this.list.push(r);
       this.frame(r);
@@ -230,6 +248,22 @@ export class Ragdolls {
     r.wx += wx; r.wy += wy; r.wz += wz;
     p.pose = 'down'; p.speed = 0; p.bench = false;
     return true;
+  }
+
+  /** Push the trunk out of a car's box (the nearest face, or onto the roof) and take away the speed it had into it. */
+  private keepOut(r: Rag, v: Vehicle): void {
+    const s = Math.sin(v.h), c = Math.cos(v.h), m = 0.28;
+    const dx = r.x - v.x, dz = r.z - v.z;
+    const along = dx * s + dz * c, across = -dx * c + dz * s;
+    const top = carTop(v, along) + 0.2;
+    const pa = v.hl + m - Math.abs(along), pw = v.hw + m - Math.abs(across), pt = top - r.y;
+    if (pa <= 0 || pw <= 0 || pt <= 0 || r.y < v.y - 0.3) return;
+    let nx = 0, ny = 0, nz = 0;
+    if (pt <= pa && pt <= pw) { r.y = top; ny = 1; }
+    else if (pa < pw) { const k = along < 0 ? -1 : 1; nx = s * k; nz = c * k; r.x += nx * pa; r.z += nz * pa; }
+    else { const k = across < 0 ? -1 : 1; nx = -c * k; nz = s * k; r.x += nx * pw; r.z += nz * pw; }
+    const vn = (r.vx - v.vx) * nx + (r.vy - (ny ? v.vy : 0)) * ny + (r.vz - v.vz) * nz;
+    if (vn < 0) { r.vx -= 1.3 * vn * nx; r.vy -= 1.3 * vn * ny; r.vz -= 1.3 * vn * nz; r.wy += (hash2(r.seed, r.t) - 0.5) * vn; }
   }
 
   /** Let go of somebody without a landing (they were removed, or their owner took them back). */
@@ -261,10 +295,19 @@ export class Ragdolls {
     const r = this.list.find((o) => o.p === p);
     if (!r) return;
     const a = 1 - Math.exp(-14 * dt);
-    if (Math.abs(r.x - x) + Math.abs(r.y - y) + Math.abs(r.z - z) > 8) { r.x = x; r.y = y; r.z = z; r.q.copy(q); }
+    // The first sample is taken as it is: smoothing toward it from where the body stood (a seat in a car, say) would
+    // slide it through whatever was in between.
+    if (r.t === 0 || Math.abs(r.x - x) + Math.abs(r.y - y) + Math.abs(r.z - z) > 8) { r.x = x; r.y = y; r.z = z; r.q.copy(q); }
     else { r.x += (x - r.x) * a; r.y += (y - r.y) * a; r.z += (z - r.z) * a; r.q.slerp(q, a); }
     if (limbs) for (let i = 0; i < NET_LIMBS.length && i < limbs.length; i++) r.ch[NET_LIMBS[i]] += (limbs[i] - r.ch[NET_LIMBS[i]]) * a;
     else this.limbs(r, dt, true);
+    // Their screen keeps them out of the car they came out of; this one may have that car (or another) a little
+    // elsewhere, a frame or two behind or ahead. Shown inside a car body here, the body is put on its nearest face.
+    const vs = this.game.vehicles.list;
+    for (let i = 0; i < vs.length; i++) {
+      const v = vs[i], dx = r.x - v.x, dz = r.z - v.z, far = v.hl + 1;
+      if (dx * dx + dz * dz < far * far) this.keepOut(r, v);
+    }
     r.t += dt;
     this.frame(r);
   }
@@ -386,6 +429,10 @@ export class Ragdolls {
       }
       r.x = TMP.x; r.z = TMP.z;
     }
+
+    // The car she was thrown out of: never back through its body (it may spin, or be shown a little late, into her).
+    const car = r.opts.car;
+    if (car && r.t < 4) { if (car.removed) r.opts.car = undefined; else this.keepOut(r, car); }
 
     // Ground: a plane under the body, so a slope tips it as it lands.
     const ga = groundAt(r.x + 0.5, r.z), gb = groundAt(r.x, r.z + 0.5);

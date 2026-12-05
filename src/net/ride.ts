@@ -33,15 +33,22 @@ const ANSWER_MS = 3000;
 const GRACE_MS = 1000;
 /** The driver's car not drawn here this long: out beside where it was, ms. */
 const GONE_MS = 700;
-/** Hit this hard (m/s closing), the driver's car throws its passengers out. */
-const THROW_IMPACT = 17;
+/**
+ * Hit this hard (m/s closing), the driver's car throws its passengers out (Player.eject). Below it they are belted in:
+ * they jolt with the car and their camera shakes. (Was 17: a passenger went flying in an everyday fender-bender.)
+ */
+const THROW_IMPACT = 22;
+/** How long a passenger's screen waits for the driver's car, as it draws it, to show the crash before throwing them, ms. */
+const THROW_WAIT_MS = 1000;
+/** How far back the passenger's screen remembers the car's speed: the body keeps the speed from before the hit, ms. */
+const HIST_MS = 700;
 /** A rider the driver heard of whose own frames have not said "passenger of mine" this long is dropped, ms. */
 const STALE_MS = 2500;
 
 /** Where seat i of car v is now (ent/occupants.ts): the point on the cushion under the sitter's hips, as a seated Person stands. */
 export { seatSpot };
 
-interface Mine { driver: number; seat: number; at: number; seen: number; answered: boolean; listedAt: number }
+interface Mine { driver: number; seat: number; at: number; seen: number; answered: boolean; listedAt: number; throwAt: number }
 
 export class TownRide {
   readonly stats = { rides: 0, outs: 0, thrown: 0, refused: 0, gone: 0, seatsSent: 0, seatsGot: 0, ridesSent: 0, ridesGot: 0 };
@@ -57,6 +64,10 @@ export class TownRide {
   private prompting = false;
   private nearId = 0;
   private readonly at = { x: 0, y: 0, z: 0 };
+  /** The ridden car's velocity as this screen drew it, the last HIST_MS (time, vx, vz). */
+  private readonly hist: [number, number, number][] = [];
+  /** The last throw, for the tests: the car's velocity before the hit and at the throw, ms waited for it to show. */
+  private lastThrow: Record<string, unknown> | null = null;
 
   constructor(private readonly game: Game, private readonly conn: Connection, private readonly remotes: Map<number, Remote>) {
     game.on('impact', (e) => {
@@ -98,7 +109,8 @@ export class TownRide {
     if (!c || c.driver !== m.id) return;
     const mine = m.list.find((e) => e[0] === this.conn.id);
     if (mine) { c.answered = true; c.listedAt = now; if (mine[1] !== c.seat) { c.seat = mine[1]; } return; }
-    if (m.why === SeatsWhy.Thrown) { this.out('thrown'); return; }
+    // Thrown: once this screen's copy of the car has shown the crash too (update), so she leaves with the car's stop.
+    if (m.why === SeatsWhy.Thrown) { if (!c.throwAt) c.throwAt = now; return; }
     if (m.why === SeatsWhy.Out) { this.out('out'); return; }
     // Seated, without this player: refused, unless it left the driver before the Ride got there.
     if (now - c.at > GRACE_MS) { this.stats.refused++; this.out('safe'); }
@@ -178,7 +190,8 @@ export class TownRide {
     if (!this.conn.send(encodeRide(r.id, seat))) return;
     this.stats.ridesSent++; this.stats.rides++;
     p.ride(v);
-    this.cur = { driver: r.id, seat, at: now, seen: now, answered: false, listedAt: 0 };
+    this.cur = { driver: r.id, seat, at: now, seen: now, answered: false, listedAt: 0, throwAt: 0 };
+    this.hist.length = 0;
     g.hud.toast(`Riding with ${r.text}. F to get out.`, 3);
   }
 
@@ -189,15 +202,27 @@ export class TownRide {
     if (!c) return;
     const v = p.riding;
     if (v) {
-      const vx = v.vx, vz = v.vz, x = v.x, z = v.z;
-      p.exit(how === 'safe');
-      if (how === 'thrown') {
+      if (how === 'thrown' && !v.sunk) {
+        // Out through an opening, from a point clear of the car, keeping the speed it had before the hit (Player.eject).
+        // (This used to be a bail-out from the door followed by a second throw: twice the car's speed, started from
+        // inside the body, so she went through the car.)
         this.stats.thrown++;
-        const per = p.person, dx = per.x - x, dz = per.z - z, l = Math.hypot(dx, dz) || 1;
+        let bx = v.vx, bz = v.vz;
+        // (Before the hit: the fastest it went lately if the hit slowed it, else, shoved, the furthest from its speed now.)
+        let top = 0, far = 0, fx = bx, fz = bz, tx = bx, tz = bz;
+        for (const [, hx, hz] of this.hist) {
+          const sp = hx * hx + hz * hz, d = (hx - v.vx) ** 2 + (hz - v.vz) ** 2;
+          if (sp > top) { top = sp; tx = hx; tz = hz; }
+          if (d > far) { far = d; fx = hx; fz = hz; }
+        }
+        if (Math.hypot(v.vx, v.vz) < Math.sqrt(top) * 0.8) { bx = tx; bz = tz; } else { bx = fx; bz = fz; }
+        const seat = PASSENGER_SEATS[v.spec.kind][c.seat];
         p.damage(6);
-        p.knockDown(vx * 0.6 + dx / l * 4, vz * 0.6 + dz / l * 4, 3);
-      }
+        this.lastThrow = { before: [+bx.toFixed(1), +bz.toFixed(1)], car: [+v.vx.toFixed(1), +v.vz.toFixed(1)], waited: Math.round(performance.now() - c.throwAt), seat: c.seat };
+        p.eject(v, bx, bz, seat ? seat[0] : 0.4, -0.2 + (seat ? seat[1] : 0));
+      } else p.exit(how === 'safe');
     }
+    this.hist.length = 0;
     this.stats.outs++;
     if (this.online && this.remotes.has(c.driver) && this.conn.send(encodeRide(c.driver, RIDE_OUT))) this.stats.ridesSent++;
   }
@@ -239,11 +264,14 @@ export class TownRide {
       const r = this.remotes.get(c.driver), car = r && r.mode === PlayerMode.Driving ? r.vehicle : null;
       if (!r) { this.stats.gone++; this.out('safe'); }
       else if (car && car.wreck) this.out('thrown');
+      else if (car && c.throwAt && (now - c.throwAt > THROW_WAIT_MS || this.stopped(car))) this.out('thrown');
       else if (car) {
         c.seen = now;
+        this.jolt(car, now);
         if (p.riding !== car) p.ride(car);   // (their car drawn afresh: a new ghost)
         if (seatSpot(car, c.seat, this.at)) { const per = p.person; per.x = this.at.x; per.y = this.at.y; per.z = this.at.z; per.h = car.h; per.pose = 'sit'; per.bench = true; per.speed = 0; }
-        if (!c.answered && now - c.at > ANSWER_MS) { this.stats.refused++; this.out('safe'); }
+        if (c.throwAt) { /* thrown: waiting for the crash to show here (above) */ }
+        else if (!c.answered && now - c.at > ANSWER_MS) { this.stats.refused++; this.out('safe'); }
         else if (c.answered && now - c.listedAt > GRACE_MS) {
           const l = this.lists.get(c.driver);
           if (l && !l.some((e) => e[0] === this.conn.id)) { this.stats.refused++; this.out('safe'); }
@@ -261,6 +289,26 @@ export class TownRide {
 
     // ── The others who ride, drawn in their seats ──
     this.seatOthers();
+  }
+
+  /** Belted in: the car's speed remembered for a throw, and a hard change of it (a knock, a crash) shakes the camera. */
+  private jolt(car: Vehicle, now: number): void {
+    const h = this.hist, last = h.length ? h[h.length - 1] : null;
+    if (last) {
+      const dv = Math.hypot(car.vx - last[1], car.vz - last[2]);
+      if (dv > 5) this.game.cam.shake(Math.min(0.55, dv / 35));
+    }
+    h.push([now, car.vx, car.vz]);
+    while (h.length && now - h[0][0] > HIST_MS) h.shift();
+  }
+
+  /** Has this screen's copy of the car shown the crash: down to a quarter of the fastest it went lately? */
+  private stopped(car: Vehicle): boolean {
+    let top = 0;
+    for (const [, x, z] of this.hist) top = Math.max(top, Math.hypot(x, z));
+    // (Nearly stopped, or settled to what it does next: this screen's copy is then where the driver's car is, so she
+    // starts from the same place on both screens.)
+    return top < 4 || Math.hypot(car.vx, car.vz) < Math.max(3, top * 0.25);
   }
 
   /** The others who ride, drawn in their seats (here, and again by ent/occupants.ts in the step the cars are drawn). */
@@ -309,6 +357,7 @@ export class TownRide {
     return {
       ...this.stats,
       riding: this.riding,
+      lastThrow: this.lastThrow,
       offer: this.nearId || 0,
       riders: [...this.riders.entries()],
       lists: [...this.lists.entries()],

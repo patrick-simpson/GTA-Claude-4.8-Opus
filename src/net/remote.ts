@@ -352,6 +352,10 @@ export class Remote {
     const k = (rt - a.t) / (b.t - a.t);
     // What they are (on foot, in which car) is the earlier frame's until the later one is reached.
     Object.assign(c, k < 0.5 ? a : b);
+    // Into or out of a seat in somebody's car: no sliding between the two. A seated passenger's frames are few (where
+    // they sit follows from the car), so the earlier one can be far back down the road, and the halfway point between
+    // it and where they got out (or were thrown out) is anywhere: through the car, often.
+    if ((a.mode === PlayerMode.Passenger) !== (b.mode === PlayerMode.Passenger)) return;
     c.x = a.x + (b.x - a.x) * k; c.y = a.y + (b.y - a.y) * k; c.z = a.z + (b.z - a.z) * k;
     c.yaw = a.yaw + angleDiff(a.yaw, b.yaw) * k;
     c.vx = a.vx + (b.vx - a.vx) * k; c.vz = a.vz + (b.vz - a.vz) * k;
