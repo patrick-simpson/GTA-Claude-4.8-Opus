@@ -24,6 +24,7 @@ import type { Box } from './collide';
 import { assets } from '../core/assets';
 import { nightBloom } from '../core/post';
 import { SpeedScanFloors, FLOORS, FLOOR_H, towerBoxes } from './speedscanFloors';
+import { loadOfficeKit, placeKit, type KitItem } from './officeKit';
 
 const CARS = [-4.125, 4.125];
 const CAR_Z = -3.3, CAR_W = 2.6, CAR_D = 2.6, DOOR_W = 1.3, DOOR_H = 2.4, LEAF_Z = -3.24;
@@ -48,7 +49,13 @@ export const hqLink: { interior: SpeedScanInterior | null } = { interior: null }
 /** What rules the lifts during "The Speed Scan" (game/heist.ts). allow() is null for a floor the badge opens, else the words on the panel. */
 export interface LiftGate { allow(label: string): string | null; rode(label: string): void }
 
-interface SsData { solid: number[][]; seats: [number, number, number, number, string][]; stands: number[][]; walks: number[][][] }
+interface SsData { solid: number[][]; seats: [number, number, number, number, string][]; stands: number[][]; walks: number[][][]; plants?: number[][] }
+/**
+ * The lobby's six planters (speedscan_int.py tree()): the kit's big leaf plant grown to a 5 m indoor tree in each (model
+ * frame x, z, scale). In leaf all year and never snow-dusted: the flora kit's trees take the town's winter (bare, or the
+ * snow term on every flora material), which reads wrong indoors.
+ */
+const LOBBY_TREES: number[][] = [[-27.5, 7.6, 2.7], [27.5, 7.6, 2.6], [-27.5, -11.6, 2.5], [27.5, -11.6, 2.6], [-12.8, 6.5, 2.4], [12.8, 6.5, 2.5]];
 interface Walker { p: Person; path: number[][]; i: number; wait: number; y: number }
 
 function label(y: number): string { return y < 10 ? 'L' : y > 318 ? 'R' : String(Math.round(y / 3.8)); }
@@ -184,6 +191,24 @@ export class SpeedScanInterior {
     this.loaded = true;
     if (this.logoGeo) this.logos();
     this.spawnPeople(data);
+    // The potted plants: the office kit's, asked for the first time the lobby or the office is drawn (update()).
+    this.plantData = data.plants ?? null;
+  }
+
+  private plantData: number[][] | null = null;
+  private plants(): void {
+    const pd = this.plantData; this.plantData = null;
+    if (!pd?.length) return;
+    void loadOfficeKit().then((kit) => {
+      if (!kit) return;
+      for (const [into, lo, hi] of [[this.lobby, -1, 10], [this.office, 150, 172]] as [THREE.Group, number, number][]) {
+        const items: KitItem[] = pd.filter((p) => p[1] > lo && p[1] < hi).map(([x, y, z, sc]) => ({ k: sc >= 1.15 ? 'k_plantbig' : 'k_plant', x, y, z }));
+        if (lo < 0) LOBBY_TREES.forEach(([x, z, sc], i) => items.push({ k: 'k_plantbig', x, z, y: LEVELS[0].y + 0.62, s: sc, r: i * 1.3 }));
+        if (!items.length) continue;
+        const g = new THREE.Group(); g.position.set(this.ox, 0, this.oz); into.add(g);
+        placeKit(kit, g, items, []);   // their collision came with the rest of data.solid
+      }
+    });
   }
 
   private logos(): void {
@@ -228,7 +253,7 @@ export class SpeedScanInterior {
       const p = ppl.spawn(this.ox + x, this.oz + z, h, ppl.randomLook()); p.y = y; p.visible = false; return p;
     };
     // About two sofa seats in five taken; every desk listed has someone at it.
-    for (const [i, [x, y, z, h, kind]] of d.seats.entries()) { if (kind === 'bench' && ((i * 0.618) % 1) < 0.58) continue; const p = spawn(x, y + (kind === 'desk' ? 0.05 : 0), z, h); p.pose = 'sit'; p.bench = kind !== 'desk'; this.still.push(p); }
+    for (const [i, [x, y, z, h, kind]] of d.seats.entries()) { if (kind === 'bench' && ((i * 0.618) % 1) < 0.58) continue; const p = spawn(x, y + (kind === 'desk' ? 0.47 : 0.42), z, h + Math.PI); /* hips on the seat (chairs 0.5, sofas 0.45), as the casino seats people; turned half round: speedscan_int.py head() is atan2(-dx, -dz), the old form */ p.pose = 'sit'; p.bench = kind !== 'desk'; this.still.push(p); }
     for (const [x, y, z, h] of d.stands) { const p = spawn(x, y, z, h); p.pose = 'stand'; this.still.push(p); }
     d.walks.forEach((path, i) => {
       const y = i < 3 ? LEVELS[0].y : OFFICE_Y;
@@ -249,6 +274,7 @@ export class SpeedScanInterior {
     const inOffice = lx > -33 && lx < 33 && lz > -36 && lz < 6 && ly > 159.5 && ly < 163.2;
     const roofDist = Math.hypot(lx, lz + 15);
     this.lobby.visible = lobbyOn; this.office.visible = officeOn;
+    if (this.plantData && (lobbyOn || officeOn)) this.plants();
     this.roof.visible = roofDist < 900;
     this.roofCars.visible = ly > 300 && near;
     const inFloor = this.floors ? this.floors.update(dt, lx, ly, lz) : -1;

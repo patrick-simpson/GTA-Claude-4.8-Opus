@@ -39,7 +39,7 @@ def B(x, y, z):
     return (x, -z, y)
 
 
-SOLID, SEATS, STANDS, WALKS = [], [], [], []
+SOLID, SEATS, STANDS, WALKS, PLANTS = [], [], [], [], []
 
 
 def solid(x0, x1, z0, z1, y0, y1):
@@ -152,18 +152,16 @@ WHITE, STEEL, BLACK, WOOD, GREEN, LIME = 0xe9e7e2, 0xa9aeb2, 0x1c1e21, 0x8a6142,
 
 
 def plant(m, x, y, z, s=1.0, pot=0x34373a):
-    m.box(x - 0.3 * s, x + 0.3 * s, y, y + 0.55 * s, z - 0.3 * s, z + 0.3 * s, pot, skip='b')
-    m.cyl(x, z, 0.03 * s, y + 0.5 * s, y + 1.2 * s, 0x5a4632, n=5, caps='')
-    for (dx, dy, dz, r) in ((0, 1.35, 0, 0.42), (0.22, 1.1, 0.1, 0.32), (-0.2, 1.15, -0.12, 0.3), (0.05, 1.6, -0.05, 0.28)):
-        m.ball(x + dx * s, y + dy * s, z + dz * s, r * s, (0.05, 0.16, 0.04) if dy < 1.2 else (0.06, 0.2, 0.05))
+    # Round 3: the potted plants are the office kit's (tools/blender/officekit.py, leaves as real blades), placed by the
+    # game from PLANTS; only their collision is here. (They were four dark-green balls on a stick: "green blobs".)
+    PLANTS.append([round(x, 3), round(y, 3), round(z, 3), round(s, 2)])
     solid(x - 0.3 * s, x + 0.3 * s, z - 0.3 * s, z + 0.3 * s, y - 0.2, y + 0.55 * s)
 
 
 def tree(m, x, y, z):
+    # The planter only: the tree in it is a kit big plant the game grows there (speedscanInterior.ts LOBBY_TREES),
+    # in leaf all year. (It was five dark-green balls on a pole.)
     m.box(x - 0.7, x + 0.7, y, y + 0.8, z - 0.7, z + 0.7, 0xb9b1a3, skip='b', top=0x3b2f25)
-    m.cyl(x, z, 0.09, y + 0.8, y + 3.4, 0x5c4a38, n=6, caps='')
-    for (dx, dy, dz, r) in ((0, 4.3, 0, 1.2), (0.6, 3.6, 0.3, 0.8), (-0.6, 3.8, -0.3, 0.85), (0.2, 5.1, -0.2, 0.75), (-0.3, 3.3, 0.5, 0.6)):
-        m.ball(x + dx, y + dy, z + dz, r, (0.04, 0.14, 0.035) if dy < 4 else (0.055, 0.18, 0.045))
     solid(x - 0.7, x + 0.7, z - 0.7, z + 0.7, y - 0.2, y + 0.8)
 
 
@@ -884,7 +882,7 @@ def main():
     out['speedscan_int_kB'] = export(list(obs.values()), os.path.join(OUT, 'speedscan_int.glb'))
     out['speedscan_int_kB_bytes'] = colors8(os.path.join(OUT, 'speedscan_int.glb'))
     with open(os.path.join(OUT, 'speedscan_int.json'), 'w') as f:
-        json.dump({'solid': SOLID, 'seats': [list(s) for s in SEATS], 'stands': [list(s) for s in STANDS], 'walks': WALKS}, f, separators=(',', ':'))
+        json.dump({'solid': SOLID, 'seats': [list(s) for s in SEATS], 'stands': [list(s) for s in STANDS], 'walks': WALKS, 'plants': PLANTS}, f, separators=(',', ':'))
     out['json_kB'] = round(os.path.getsize(os.path.join(OUT, 'speedscan_int.json')) / 1000)
     out['solids'] = len(SOLID); out['s'] = round(time.time() - t0, 1)
     show()

@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import type { Game } from '../core/game';
 import type { Person } from '../core/api';
+import { loadOfficeKit, placeKit, dressing } from './officeKit';
 
 export const FLOOR_H = 3.4;
 export interface FloorDef { id: string; y: number; label: string; name: string; fp: number[] }
@@ -142,7 +143,9 @@ function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => 
   return t;
 }
 
-interface Built { group: THREE.Group; people: Person[]; specs: [number, number, number, boolean][]; y: number; anim: ((t: number) => void) | null; on: boolean }
+/** x, z, heading, seated, seat height (the sitter's hips go there, as casinoFloor.ts seats them), on a bench (hands in the lap) or at a desk (hands forward). */
+type Spec = [number, number, number, boolean, number?, boolean?];
+interface Built { dressed?: boolean; group: THREE.Group; people: Person[]; specs: Spec[]; y: number; anim: ((t: number) => void) | null; on: boolean }
 
 export class SpeedScanFloors {
   /** One group per floor, at the world origin: the floor's furnishing and its lift cars go in it. */
@@ -152,6 +155,9 @@ export class SpeedScanFloors {
   /** Set by the interior: true while the camera is indoors (the night bloom is then off). */
   indoors = false;
   onDraw: (() => void) | null = null;
+  /** The office kit (officeKit.ts): asked for the first time the camera comes near the tower. */
+  private kit: Map<string, THREE.BufferGeometry> | null = null;
+  private kitAsked = false;
 
   constructor(private game: Game, parent: THREE.Object3D, private ox: number, private oz: number) {
     for (const f of FLOORS) { const g = new THREE.Group(); g.name = 'speedscan-floor-' + f.id; g.visible = false; parent.add(g); this.groups.set(f.id, g); }
@@ -162,6 +168,8 @@ export class SpeedScanFloors {
     this.t += dt; UT.value = this.t % 600;
     let at = -1;
     const near = Math.abs(lx) < 48 && lz > -45 && lz < 75;
+    if (near && !this.kitAsked && new URLSearchParams(location.search).get('kit') !== '0') { this.kitAsked = true; void loadOfficeKit().then((k) => { this.kit = k; }); }
+    if (this.kit) for (const f of FLOORS) { const b = this.built.get(f.id); if (b && !b.dressed) this.dress(f, b); }
     FLOORS.forEach((f, i) => {
       const inRange = near && ly > f.y - 1.5 && ly < f.y + FLOOR_H + 1;
       const g = this.groups.get(f.id)!;
@@ -179,13 +187,25 @@ export class SpeedScanFloors {
   private spawnFor(b: Built): void {
     const ppl = this.game.people; if (!ppl) return;
     for (const p of b.people) ppl.remove(p);
-    b.people = b.specs.map(([x, z, h, sit]) => { const p = ppl.spawn(this.ox + x, this.oz + z, h, ppl.randomLook()); p.y = b.y + (sit ? 0.05 : 0); p.visible = b.on; p.pose = sit ? 'sit' : 'stand'; if (sit) p.bench = false; return p; });
+    b.people = b.specs.map(([x, z, h, sit, seat, bench]) => { const p = ppl.spawn(this.ox + x, this.oz + z, h, ppl.randomLook()); p.y = b.y + (sit ? (seat ?? 0.48) - 0.03 : 0); p.visible = b.on; p.pose = sit ? 'sit' : 'stand'; if (sit) p.bench = bench ?? true; return p; });
+  }
+
+  /** The office kit on a built floor: its pieces, their solids (only now, where they are drawn), the people at its desks. */
+  private dress(f: FloorDef, b: Built): void {
+    b.dressed = true;
+    const d = dressing(f.id);
+    if (!d || !this.kit) return;
+    const solids = placeKit(this.kit, b.group, d.items, d.glass, () => { if (this.indoors) this.onDraw?.(); });
+    for (const [x0, x1, z0, z1, h] of solids) this.game.col.addBox(this.ox + x0, this.oz + z0, this.ox + x1, this.oz + z1, f.y + h, f.y);
+    for (const [x, z, h, bench] of d.sit) b.specs.push([x, z, h, true, 0.52, !!bench]);
+    for (const [x, z, h] of d.stand) b.specs.push([x, z, h, false]);
+    this.spawnFor(b);
   }
 
   private build(f: FloorDef): void {
     const g = this.groups.get(f.id)!, ox = this.ox, oz = this.oz, y0 = f.y, game = this.game;
     const M = new Mesher(), G = new Mesher(), T = new Mesher();
-    const specs: [number, number, number, boolean][] = [];
+    const specs: Spec[] = [];
     let anim: ((t: number) => void) | null = null;
     const root = new THREE.Group(); root.name = 'f-' + f.id; root.position.set(ox, y0, oz); g.add(root);
     const b = (x0: number, x1: number, h0: number, h1: number, z0: number, z1: number, hex: number): void => M.box(x0, x1, h0, h1, z0, z1, hex);
@@ -194,7 +214,7 @@ export class SpeedScanFloors {
     const tr = (x0: number, x1: number, h0: number, h1: number, z0: number, z1: number, hex: number): void => T.box(x0, x1, h0, h1, z0, z1, hex);
     const solid = (x0: number, x1: number, z0: number, z1: number, h: number, h0 = 0): void => { game.col.addBox(ox + x0, oz + z0, ox + x1, oz + z1, y0 + h, y0 + h0); };
     const solidC = (cx: number, cz: number, w: number, d: number, h: number): void => solid(cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2, h);
-    const stand = (x: number, z: number, h: number, sit = false): void => { specs.push([x, z, h, sit]); };
+    const stand = (x: number, z: number, h: number, sit = false, seat = 0.48): void => { specs.push([x, z, h, sit, seat, true]); };
     /** A chair at (x, z) facing north (-z), south (+z), east (+x) or west (-x). */
     const chair = (x: number, z: number, face: 'n' | 's' | 'e' | 'w', hex = 0x2b3038): void => {
       bc(x, z, 0.5, 0.5, 0.42, 0.48, hex); bc(x, z, 0.06, 0.06, 0, 0.42, 0x888e96);
@@ -217,10 +237,15 @@ export class SpeedScanFloors {
       print: canvasTex(64, 64, (c) => { c.fillStyle = '#7d8790'; c.fillRect(0, 0, 64, 64); c.fillStyle = '#6f7a84'; c.fillRect(0, 0, 32, 32); c.fillRect(32, 32, 32, 32); }, true),
       data: canvasTex(64, 64, (c) => { c.fillStyle = '#5b636b'; c.fillRect(0, 0, 64, 64); c.strokeStyle = '#2d3238'; c.lineWidth = 3; c.strokeRect(0, 0, 64, 64); c.fillStyle = '#4f565d'; for (let i = 8; i < 60; i += 12) for (let j = 8; j < 60; j += 12) c.fillRect(i, j, 4, 4); }, true),
       break: canvasTex(64, 64, (c) => { c.fillStyle = '#b8926a'; c.fillRect(0, 0, 64, 64); c.fillStyle = '#a98258'; for (let i = 0; i < 64; i += 16) c.fillRect(0, i, 64, 2); c.fillStyle = '#c29d74'; c.fillRect(0, 8, 40, 8); }, true),
-      reno: canvasTex(64, 64, (c) => { c.fillStyle = '#8f8f8a'; c.fillRect(0, 0, 64, 64); for (let i = 0; i < 160; i++) { c.fillStyle = `rgba(${60 + (i * 7) % 60},${60 + (i * 5) % 60},${55 + (i * 3) % 60},0.35)`; c.fillRect((i * 37) % 64, (i * 53) % 64, 3, 3); } }, true),
+      // Bare screed: soft grey clouding and a saw cut at the tile's edge. (It was 160 tinted 3 px specks per 3 m tile, read as confetti.)
+      reno: canvasTex(256, 256, (c) => {
+        c.fillStyle = '#8e8d88'; c.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 18; i++) { const x = (i * 97) % 256, y = (i * 61) % 256, r = 40 + (i * 23) % 60, gr = c.createRadialGradient(x, y, 0, x, y, r), k = i % 2 ? '255,255,250' : '40,40,38'; gr.addColorStop(0, `rgba(${k},0.07)`); gr.addColorStop(1, `rgba(${k},0)`); c.fillStyle = gr; c.fillRect(0, 0, 256, 256); }
+        c.fillStyle = 'rgba(40,40,38,0.35)'; c.fillRect(0, 0, 256, 2); c.fillRect(0, 0, 2, 256);
+      }, true),
       ceo: canvasTex(64, 64, (c) => { c.fillStyle = '#8d7a68'; c.fillRect(0, 0, 64, 64); c.fillStyle = '#7e6c5b'; c.fillRect(0, 0, 32, 32); c.fillRect(32, 32, 32, 32); }, true),
     }[f.id as 'print']!;
-    floorTex.repeat.set((f.fp[1] - f.fp[0]) / 3, (f.fp[3] - f.fp[2]) / 3);
+    floorTex.repeat.set((f.fp[1] - f.fp[0]) / (f.id === 'reno' ? 6 : 3), (f.fp[3] - f.fp[2]) / (f.id === 'reno' ? 6 : 3));
     const fl = new THREE.Mesh(new THREE.PlaneGeometry(f.fp[1] - f.fp[0], f.fp[3] - f.fp[2]), new THREE.MeshBasicMaterial({ map: floorTex, color: f.id === 'reno' ? 0xffffff : 0xdddddd }));
     fl.rotation.x = -Math.PI / 2; fl.position.set((f.fp[0] + f.fp[1]) / 2, 0.01, (f.fp[2] + f.fp[3]) / 2); root.add(fl);
     const ceilHex = f.id === 'reno' ? 0x8a8a86 : f.id === 'data' ? 0x39424b : f.id === 'ceo' ? 0x9a8f86 : 0xc9ccd0;
@@ -244,7 +269,6 @@ export class SpeedScanFloors {
 
     // ───────────────────────────────────────────────────────── 12: ID card print room
     if (f.id === 'print') {
-      b(-30, 30, 0, 0.001, -34.5, -8, 0x6d7780);
       const cols = [0xe8453c, 0x2f7de1, 0xf2c230, 0x3aa65c, 0xffffff, 0x8e5cc4];
       const slots: number[][] = [];
       [-14, -20, -26].forEach((bz, row) => {
@@ -312,7 +336,6 @@ export class SpeedScanFloors {
 
     // ───────────────────────────────────────────────────────── 28: break room
     if (f.id === 'break') {
-      b(-30, 30, 0, 0.001, -34.5, -8, 0xb8926a);
       // Ping-pong table at (-8, -20): 2.74 along x, 1.525 along z, 0.76 high.
       const px = -8, pz = -20;
       b(px - 1.37, px + 1.37, 0.72, 0.76, pz - 0.7625, pz + 0.7625, 0x1f5fa8); b(px - 1.37, px + 1.37, 0.76, 0.762, pz - 0.0075, pz + 0.0075, 0xffffff);
@@ -342,12 +365,12 @@ export class SpeedScanFloors {
       for (let i = 0; i < 4; i++) bc(29.5, -28 + i * 1.8, 0.5, 0.3, 0.95, 0.98, 0xaeb4ba);
       // The lounge: sofas round a TV on the west wall, tables and stools.
       b(-31, -30.9, 0.9, 2.2, -24, -16, 0x111317); gl(-30.9, -30.89, 1.0, 2.1, -23.8, -16.2, 0x35568a, 0.15, 0.4);
-      b(-28, -24, 0, 0.01, -26, -14, 0x7a3b3b);
+      b(-28, -24, 0, 0.022, -26, -14, 0x7a3b3b);
       for (const [sx, sz, w, d] of [[-25.3, -20, 1.0, 3.2], [-27.5, -14.8, 3.2, 1.0], [-27.5, -25.4, 3.2, 1.0]]) { bc(sx, sz, w, d, 0, 0.45, 0x3d6b8c); bc(sx + (w < d ? 0.4 : 0), sz + (w >= d ? (sz > -20 ? 0.4 : -0.4) : 0), w < d ? 0.2 : w, w < d ? d : 0.2, 0.45, 0.9, 0x34607f); solidC(sx, sz, w, d, 0.5); }
       bc(-27.5, -20, 1.0, 1.0, 0, 0.4, 0x5b4636);
       [[10, -22], [16, -26], [20, -17], [4, -29]].forEach(([tx, tz], ti) => { bc(tx, tz, 1.0, 1.0, 0.72, 0.76, 0xf1ece0); bc(tx, tz, 0.1, 0.1, 0, 0.72, 0x888e96); solidC(tx, tz, 1.0, 1.0, 0.76); for (const [cx, cz, fc] of [[-0.8, 0, 'e'], [0.8, 0, 'w'], [0, -0.8, 's'], [0, 0.8, 'n']] as [number, number, 'n' | 's' | 'e' | 'w'][]) chair(tx + cx, tz + cz, fc, ti % 2 ? 0xc0392b : 0xf2c230); bc(tx, tz, 0.12, 0.12, 0.76, 0.84, 0xe8453c); });
       plant(-29, -31, 1.4); plant(28, -9, 1.2); plant(0, -33, 1.3); plant(-9, -31, 1);
-      stand(8.8, -32.6, 0); stand(-23.8, -20.8, Math.PI / 2, true); stand(10, -21, Math.PI / 2, true);
+      stand(8.8, -32.6, 0); stand(-25.45, -20.8, -Math.PI / 2, true, 0.45); stand(10, -21.15, Math.PI, true);
     }
 
     // ───────────────────────────────────────────────────────── 34: under renovation
@@ -371,7 +394,7 @@ export class SpeedScanFloors {
       b(-10, -9.96, 0, 3.2, -33.9, -33.85, 0xe8a21a); b(-9.44, -9.4, 0, 3.2, -33.9, -33.85, 0xe8a21a);
       // Tools, buckets, bags, cones, drop cloths, work lights.
       for (let i = 0; i < 8; i++) { const x = -3 + i * 0.5, z = -27 - (i % 3) * 0.4; bc(x, z, 0.3, 0.3, 0, 0.38, i % 2 ? 0xf2f2f2 : 0xe8453c); bc(x, z, 0.26, 0.26, 0.38, 0.4, 0x2b3036); }
-      b(-6, 4, 0, 0.012, -26, -22, 0xe8e6dc); b(14, 20, 0, 0.012, -10, -6, 0xbfc4c9);
+      b(-6, 4, 0, 0.022, -26, -22, 0xe8e6dc); b(14, 20, 0, 0.022, -10, -6, 0xbfc4c9);
       for (let i = 0; i < 10; i++) bc(18 + (i % 2) * 1.0, -31 + Math.floor(i / 2) * 0.5, 0.9, 0.45, Math.floor(i / 4) * 0.14, Math.floor(i / 4) * 0.14 + 0.14, 0xbcb7aa);
       solid(17.5, 19.5, -32, -29.3, 0.6);
       for (const [x, z] of [[6, -9], [18, -9], [-14, -20], [-28, -9]]) { bc(x, z, 0.4, 0.4, 0, 0.04, 0x2b3036); bc(x, z, 0.28, 0.28, 0.04, 0.34, 0xff7a1a); bc(x, z, 0.1, 0.1, 0.34, 0.36, 0xffffff); }
@@ -390,12 +413,11 @@ export class SpeedScanFloors {
 
     // ───────────────────────────────────────────────────────── 70: the CEO's office
     if (f.id === 'ceo') {
-      b(-25, 25, 0, 0.001, -30, 0, 0x433b4a);
       // The corner office, glass on two sides (the view is the real city), a partition of glass to the floor plan.
       tr(7.9, 8.1, 0, 3.2, -30, -12, 0xa8c4d4); tr(8, 25, 0, 3.2, -9.1, -8.9, 0xa8c4d4); tr(7.9, 8.1, 0, 3.2, -10, -9, 0xa8c4d4);
       b(7.85, 8.15, 0, 0.05, -30, -12, 0x1c2227); b(7.85, 8.15, 3.2, 3.3, -30, -9, 0x1c2227); b(8, 25, 3.2, 3.3, -9.15, -8.85, 0x1c2227);
       solid(7.9, 8.1, -30, -12, 3.2); solid(8, 25, -9.1, -8.9, 3.2);
-      b(10, 14, 0, 0.012, -26, -14, 0x7a1f2b);
+      b(10, 14, 0, 0.022, -26, -14, 0x7a1f2b);
       // The desk, facing the east window; the founder's chair behind it.
       b(16.2, 17.6, 0.72, 0.78, -22, -17.5, 0x4a2f20); b(16.3, 16.35, 0.0, 0.72, -21.9, -17.6, 0x3a2418); b(17.45, 17.5, 0.0, 0.72, -21.9, -17.6, 0x3a2418); solid(16.2, 17.6, -22, -17.5, 0.78);
       gl(17.0, 17.4, 0.8, 1.15, -21.2, -21.18, 0x4aa8ff); gl(17.0, 17.4, 0.8, 1.15, -18.4, -18.38, 0x4aa8ff); bc(16.7, -19.7, 0.3, 0.2, 0.78, 0.82, 0x111317);
@@ -418,7 +440,7 @@ export class SpeedScanFloors {
       bc(-13, -1.5, 3.4, 1.0, 0, 0.45, 0x6a5f58); bc(-13, -2.0, 3.4, 0.2, 0.45, 0.9, 0x5e544d); solidC(-13, -1.5, 3.4, 1.0, 0.5);
       plant(-24, -1.6, 1.6); plant(-24, -28, 1.5); plant(12, -1.5, 1.2);
       for (let i = 0; i < 4; i++) b(-24 + i * 0.8, -23.2 + i * 0.8, 0.9, 1.5, -29.95, -29.9, [0xe0cfa0, 0x9aa7b2, 0xc9a26a, 0x6e7f8f][i]);
-      stand(18.3, -19.7, Math.PI / 2); stand(-5, -2.7, Math.PI); stand(-13.2, -20.8, 0, true);
+      stand(18.3, -19.7, Math.PI / 2); stand(-5, -2.7, Math.PI); stand(-14.1, -19.4, Math.PI, true);
     }
     const mm = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
     const tm = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: f.id === 'ceo' ? 0.16 : 0.32, depthWrite: false, side: THREE.DoubleSide });
