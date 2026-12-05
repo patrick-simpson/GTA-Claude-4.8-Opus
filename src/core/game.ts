@@ -44,6 +44,7 @@ import { CasinoBoard } from '../game/casinoBoard';
 import { Rentals } from '../world/rentals';
 import { Photo } from '../fx/photo';
 import { Spectate } from '../fx/spectate';
+import { startPowerTip } from '../ui/powerTip';
 
 const nextFrame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
 
@@ -401,6 +402,7 @@ export class Game {
   run(): void {
     this.lastT = performance.now();
     this.gov.begin();
+    startPowerTip(this);
     const loop = (t: number): void => {
       requestAnimationFrame(loop);
       // Before the frame is drawn: a change of size here is never seen half-made.
