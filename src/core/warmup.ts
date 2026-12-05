@@ -64,6 +64,40 @@ export function prime(o: THREE.Object3D): void {
   });
 }
 
+const staged = new Set<string>();
+/**
+ * Something that will be drawn for the first time in the middle of play (a car kind's draw sets, built when its file
+ * arrives, are first drawn when a car of that kind first comes within a few tens of metres): give its first draw to a
+ * stand-in now, one a frame, out of sight (see drawOnce). One stand-in per material, vertex layout and instancing, as
+ * the first draw of each costs 100-300 ms on ANGLE, and the rest of that layout's meshes then draw at once. `soon`: ahead
+ * of the others waiting (what is certain to be on screen within seconds of the game opening: the crowd).
+ */
+export function stage(mesh: THREE.Mesh, soon = false): void {
+  const m = mesh.material;
+  if (!m || Array.isArray(m)) return;
+  const g = mesh.geometry;
+  let lay = '';
+  for (const k in g.attributes) lay += k + g.attributes[k].itemSize + ',';
+  const inst = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh) : null;
+  const key = m.uuid + '|' + lay + '|' + (inst ? 1 : 0) + (inst?.instanceColor ? 1 : 0) + (mesh.castShadow ? 1 : 0) + (mesh.receiveShadow ? 1 : 0);
+  if (staged.has(key)) return;
+  staged.add(key);
+  // A geometry that says how many instances it draws itself (the crowd's) is drawn once, from a copy that shares its buffers.
+  let sg = g;
+  if ((g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry) {
+    const c = new THREE.InstancedBufferGeometry();
+    c.index = g.index;
+    for (const k in g.attributes) c.setAttribute(k, g.attributes[k]);
+    c.instanceCount = 1;
+    sg = c;
+  }
+  const s = inst ? new THREE.InstancedMesh(sg, m, 1) : new THREE.Mesh(sg, m);
+  s.customDepthMaterial = mesh.customDepthMaterial;
+  if (inst?.instanceColor) (s as THREE.InstancedMesh).instanceColor = inst.instanceColor;
+  s.castShadow = mesh.castShadow; s.receiveShadow = mesh.receiveShadow; s.renderOrder = mesh.renderOrder;
+  if (soon) stand.unshift(s); else stand.push(s);
+}
+
 /** What of an object goes into its program's key besides the material (three's WebGLPrograms.getParameters). */
 function variant(o: THREE.Object3D): number {
   const x = o as THREE.InstancedMesh & THREE.SkinnedMesh & { isBatchedMesh?: boolean };

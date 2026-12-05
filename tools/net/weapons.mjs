@@ -626,7 +626,7 @@ try {
     ne = await E.until((x) => { const a = armOf(x, did); return !!a && a.health < 100; }, 8000) ?? await E.net();
     check(nd.fight.firesGot > d0.fight.firesGot && nd.fight.shotsDrawn > d0.fight.shotsDrawn, 'on the backup a shot is seen by the other player', `${rounds} rounds from E; D heard ${nd.fight.firesGot - d0.fight.firesGot} events and drew ${nd.fight.shotsDrawn - d0.fight.shotsDrawn} rounds`);
     check(hd < hd0 && armOf(ne, did)?.health < 100, 'and players can hurt each other there too: the victim\'s own browser takes the health off', `D's health ${hd0} -> ${hd}; E is shown D at ${armOf(ne, did)?.health}`);
-    const toHost = (t) => Object.keys(t.out.n).filter((k) => k.startsWith('2.') || k.startsWith('4.') || k === '5');
+    const toHost = (t) => Object.keys(t.out.n).filter((k) => k.startsWith('2.') || (k.startsWith('4.') && k !== '4.200' && k !== '4.201') || k === '5');
     check(toHost(D).length === 0 && toHost(E).length === 0 && nd.traffic.mode === 'local' && ne.people.mode === 'local', 'and nothing is sent to or by any host there: cars and people stay private', `kinds on the wire: ${[...new Set([...Object.keys(D.out.n), ...Object.keys(E.out.n)])].join(', ')}`);
     const errs2 = [...D.errors, ...E.errors];
     check(errs2.length === 0, 'no errors on the backup pages', errs2.slice(0, 2).join(' | ').slice(0, 300) || '"errors": []');

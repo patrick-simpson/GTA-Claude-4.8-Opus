@@ -73,6 +73,22 @@ export async function boot(o = {}) {
   page.on('console', (m) => { if (m.type() === 'error') add(m.text() + ' ' + (m.location()?.url ?? '')); });
   page.on('pageerror', (e) => errors.push(String(e.stack || e)));
   page.on('requestfailed', (r) => add('request failed: ' + r.url()));
+  // The game opens its service socket while the page is still loading, before any test has had a chance to listen, and
+  // Playwright only tells a 'websocket' listener about sockets made after it was added. So remember the early ones and
+  // hand them to a listener added later (their frames from then on are counted; the page's own counters cover before).
+  const early = [];
+  page.on('websocket', (ws) => early.push(ws));
+  const pageOn = page.on.bind(page);
+  // The game also batches the frames of one game frame into a Frame.Bundle (kind 6: [6, id, then u16 length + frame, ...]
+  // since Nov 23). The tests count frames by kind, so a 'framesent' listener is given the parts, as if they went alone.
+  const parts = (cb) => (f) => {
+    const p = f.payload;
+    if (typeof p === 'string' || p.length < 2 || p[0] !== 6) { cb(f); return; }
+    for (let o = 2; o + 2 <= p.length;) { const n = p[o] | (p[o + 1] << 8); if (n === 0 || o + 2 + n > p.length) break; cb({ payload: p.subarray(o + 2, o + 2 + n) }); o += 2 + n; }
+  };
+  const unbundled = (ws) => new Proxy(ws, { get: (t, k) => { if (k === 'on' || k === 'addListener') return (ev, cb) => t.on(ev, ev === 'framesent' ? parts(cb) : cb); const v = t[k]; return typeof v === 'function' ? v.bind(t) : v; } });
+  const hand = (fn) => (ws) => fn(unbundled(ws));
+  page.on = (ev, fn) => { if (ev !== 'websocket') return pageOn(ev, fn); const h = hand(fn); const r = pageOn(ev, h); for (const ws of early) { try { h(ws); } catch { /* a listener's own trouble */ } } return r; };
   const file = dist && !fs.existsSync(path.join(ROOT, 'dist', pagePath)) ? '' : pagePath;
   const url = `http://127.0.0.1:${port}/${file}${query ? '?' + query : ''}`;
   await page.goto(url, { waitUntil: 'load', timeout });

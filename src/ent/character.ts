@@ -31,6 +31,7 @@
 import * as THREE from 'three';
 import type { Look, PeopleApi, Person, Pose } from '../core/api';
 import type { Game } from '../core/game';
+import { stage } from '../core/warmup';
 import { RNG, TAU, clamp, clamp01, damp, hash2, lerp, smooth } from '../core/util';
 import { flip, sendRange } from '../core/flip';
 import { assets } from '../core/assets';
@@ -1217,6 +1218,7 @@ export class People implements PeopleApi {
         m.visible = false;
         this.game.scene.add(m);
         this.skins.push(m); this.rows.push(row); this.counts.push(0);
+        stage(m, true); // the crowd's first draw, out of sight and a frame at a time, not when the first person walks into view
       }
     }
     this.assets = assets;

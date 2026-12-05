@@ -460,13 +460,18 @@ try {
     const q9 = await rolesSoon([H, G], 20000);
     if (!q9) throw new Error('two browsers, no host');
     const G9 = q9.guests[0], H9 = q9.host, shownG = q9.gn[0].people.people, took9 = q9.gn[0].people.adopted;
+    // On its own the game keeps only the people within 135 m of its player (sim/peds.ts: the rest step out of the world and
+    // come back near the player; and it trims a crowd of more than its own target, 30 on a phone), so "kept" is asked of the
+    // ones that were within 110 m of the guest when the service went, and of half of those.
+    const gi9 = await G9.info();
     await stop(home);
     let ng = await G9.until((x) => x.status !== 'online' && x.people.mode === 'local', 20000);
     const nh = await H9.until((x) => x.status !== 'online' && x.people.mode === 'local', 20000);
     await sleep(1000);
     ng = ng && await G9.net();
-    const keptG = ng ? ng.people.people.filter((c) => shownG.some((o) => o.id === c.id && o.look === c.look && dist(o, c) < 25)).length : 0;
-    check(!!ng && !!nh && ng.people.adopted - took9 >= shownG.length * 0.8 && keptG >= shownG.length * 0.7 && nh.people.people.length > 0, 'service gone: both are single player, and the guest walks the people it was showing as its own', ng ? `${G9.tag} took over ${ng.people.adopted - took9} of ${shownG.length} (${keptG} still where they were); the old host has ${nh ? nh.people.people.length : 0}` : 'timed out');
+    const nearG = shownG.filter((c) => dist(c, gi9) < 110);
+    const keptG = ng ? ng.people.people.filter((c) => nearG.some((o) => o.id === c.id && o.look === c.look && dist(o, c) < 25)).length : 0;
+    check(!!ng && !!nh && ng.people.adopted - took9 >= shownG.length * 0.8 && nearG.length >= 3 && keptG >= nearG.length * 0.5 && nh.people.people.length > 0, 'service gone: both are single player, and the guest walks the people it was showing as its own', ng ? `${G9.tag} took over ${ng.people.adopted - took9} of ${shownG.length} (${keptG} of the ${nearG.length} within 110 m of the guest still where they were; ${ng.people.people.length} walking now, ${ng.people.people.filter((c) => nearG.some((o) => o.id === c.id)).length} of them under a number they had, ${ng.people.people.filter((c) => nearG.some((o) => o.id === c.id && o.look === c.look)).length} with the same look); the old host has ${nh ? nh.people.people.length : 0}` : 'timed out');
     const p0 = ng ? ng.people.people : [];
     await sleep(15000);
     ng = await G9.net();

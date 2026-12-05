@@ -19,6 +19,7 @@
 // the right, which DEcreases the heading (see core/util.ts).
 
 import * as THREE from 'three';
+import { stage } from '../core/warmup';
 import { flip, sendRange } from '../core/flip';
 import { assets } from '../core/assets';
 import type { Game } from '../core/game';
@@ -2242,6 +2243,9 @@ export class Vehicles implements VehiclesApi {
       flip.add(dh, (x) => { for (const g of geos) g.setAttribute('aDmh', x); });
       s.flips.push(da, dh);
     }
+    // The first draw of each of these (a program with this vertex layout, instanced) is 100-300 ms where it happens: let
+    // a stand-in make it now, out of sight, instead of the frame a car of this kind first comes close (Pardon's lot, Dec 5).
+    for (const m of [...s.body, s.wheels]) stage(m);
   }
 
   private dropSet(s: DrawSet): void {
