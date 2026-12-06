@@ -36,7 +36,8 @@ export const DUCKS = 30;
 
 /** Money and points for the n-th time a job has paid (n counts from 0). Points fall away faster than money. */
 export function taper(n: number): { cash: number; points: number } {
-  return { cash: Math.max(0.5, 1 / (1 + n * 0.08)), points: Math.max(0.25, 1 / (1 + n * 0.3)) };
+  const k = Number.isFinite(n) && n > 0 ? n : 0;
+  return { cash: Math.max(0.5, 1 / (1 + k * 0.08)), points: Math.max(0.25, 1 / (1 + k * 0.3)) };
 }
 
 /**
