@@ -598,7 +598,8 @@ export class Weapons {
   private trace(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, skip: Vehicle | null): number {
     const g = this.game, rh = this.rh;
     this.hKind = NONE; this.hCar = null; this.hBody = null;
-    let best = g.col.raycast(ox, oy, oz, dx, dy, dz, max, rh);
+    // From inside a wall (a muzzle pushed through it) the wall is hit at once, not shot through (audit WLD1-BUG-03).
+    let best = g.col.raycast(ox, oy, oz, dx, dy, dz, max, rh, true);
     if (best < max) { this.hKind = WALL; this.hnx = rh.nx; this.hny = rh.ny; this.hnz = rh.nz; }
 
     // The ground, by walking the ray and then closing in on the crossing.

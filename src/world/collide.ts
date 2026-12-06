@@ -74,10 +74,15 @@ export class Colliders {
     const p: Prop = { x, z, r, h, kind, breakable, hard: false, alive: true, slot, q: 0 };
     if (TRACE) p.src = caller();
     this.allProps.push(p);
-    const k = key(Math.floor(x / CELL), Math.floor(z / CELL));
-    let a = this.props.get(k);
-    if (!a) this.props.set(k, (a = []));
-    a.push(p);
+    // In every cell it reaches into, as boxes are: filed only under its centre, a tree on a cell line was missed by
+    // anyone on the far side until they were well inside it (audit WLD1-BUG-02). Queries skip repeats by q.
+    for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++)
+      for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++) {
+        const k = key(cx, cz);
+        let a = this.props.get(k);
+        if (!a) this.props.set(k, (a = []));
+        a.push(p);
+      }
     return p;
   }
 
@@ -102,11 +107,12 @@ export class Colliders {
   }
 
   forProps(x: number, z: number, r: number, fn: (p: Prop) => void): void {
+    const id = ++this.qid;
     for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++)
       for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++) {
         const a = this.props.get(key(cx, cz));
         if (!a) continue;
-        for (const p of a) if (p.alive) fn(p);
+        for (const p of a) { if (p.q === id) continue; p.q = id; if (p.alive) fn(p); }
       }
   }
 
@@ -143,6 +149,7 @@ export class Colliders {
         }
         const props = this.props.get(k);
         if (props) for (const o of props) {
+          if (o.q === id) continue; o.q = id;
           if (!o.alive || y > o.h) continue;
           const dx = p.x - o.x, dz = p.z - o.z, rr = r + o.r;
           const d2 = dx * dx + dz * dz;
@@ -166,8 +173,10 @@ export class Colliders {
   /**
    * Cast a ray against the buildings. Returns the distance to the first hit,
    * or `maxDist` if nothing was hit. Fills `out` with the surface normal when given.
+   * A ray that starts inside a box passes out of it unseen (the camera's pivot under an awning must not pull the camera
+   * in); `solidStart` makes such a ray hit at 0 instead, facing back along it (a muzzle poked through a wall).
    */
-  raycast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxDist: number, out?: RayHit): number {
+  raycast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxDist: number, out?: RayHit, solidStart = false): number {
     let best = maxDist;
     let bnx = 0, bny = 0, bnz = 0;
     const id = ++this.qid;
@@ -198,6 +207,8 @@ export class Colliders {
         if (ok && axis >= 0 && t0 < best) {
           best = t0;
           bnx = axis === 0 ? sgn : 0; bny = axis === 1 ? sgn : 0; bnz = axis === 2 ? sgn : 0;
+        } else if (ok && axis < 0 && solidStart && t1 > 0) {
+          best = 0; bnx = -dx; bny = -dy; bnz = -dz;
         }
       }
       if (tmx < tmz) { tEnter = tmx; tmx += tdx; cx += sx; } else { tEnter = tmz; tmz += tdz; cz += sz; }

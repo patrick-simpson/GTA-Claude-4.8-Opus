@@ -373,13 +373,13 @@ function outline(B: Buf, cx: number, cz: number, w: number, d: number, a: number
   ribbon(B, pts, lw, dy, col, true);
 }
 
-/** Boxes round a rotated rectangle for collision: one for a near-axis rectangle, a staircase of boxes otherwise. */
+/**
+ * Boxes inside a rotated rectangle for collision: axis slices that fit inside the footprint (obbSlices.ts; one box
+ * when it is square to the axes). It was each segment's bounding box, which stuck out past the walls by metres at a
+ * steep angle (Dec 5), then the bounding box of any hall within 5.7 degrees of the axes, 2.5-5 m of invisible wedge
+ * past the corners of a 50 m hall (audit WLD1-BUG-01, Dec 6).
+ */
 function collide(game: Game, r: R5, top: number, base: number): void {
-  const a = ((r.a % Math.PI) + Math.PI) % Math.PI, q = Math.min(a, Math.abs(Math.PI - a), Math.abs(a - Math.PI / 2));
-  const c = Math.abs(Math.cos(r.a)), s = Math.abs(Math.sin(r.a));
-  if (q < 0.1) { const hx = (r.w * c + r.d * s) / 2, hz = (r.w * s + r.d * c) / 2; game.col.addBox(r.cx - hx, r.cz - hz, r.cx + hx, r.cz + hz, top, base); return; }
-  // Turned: axis slices that fit inside the footprint (obbSlices.ts). It was each segment's bounding box, which stuck out
-  // past the walls by metres at a steep angle (invisible walls round the turned halls, Dec 5).
   const cs: number[] = [];
   for (const [lx, lz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) cs.push(...rot(r, lx * r.w / 2, lz * r.d / 2));
   obbSlices(cs, (x0, z0, x1, z1) => game.col.addBox(x0, z0, x1, z1, top, base));

@@ -133,16 +133,18 @@ export class Civic {
     const col = this.game.col, p = new THREE.Vector3(), q = new THREE.Vector3();
     for (const [x0, x1, z0, z1, top] of BOXES[name] ?? []) {
       p.set(x0, 0, z0).applyMatrix4(m); q.set(x1, 0, z1).applyMatrix4(m);
-      if (Math.abs(tx) > 0.01 && Math.abs(tz) > 0.01) {
-        // Set at an angle: slices inside the true oriented footprint (collide.ts has only axis boxes).
+      // The shadow caster is a box in the model's own frame, so it is right at any angle (an angled building cast none).
+      this.casters.push(new THREE.BoxGeometry(x1 - x0, top - 0.6, z1 - z0).translate((x0 + x1) / 2, (top - 0.6) / 2, (z0 + z1) / 2)
+        .applyMatrix4(m).deleteAttribute('uv').deleteAttribute('normal'));
+      if (Math.abs(tx) > 1e-6 && Math.abs(tz) > 1e-6) {
+        // Set at an angle, however slight: slices inside the true oriented footprint (collide.ts has only axis boxes).
+        // A box through two corners stood past the walls of a building turned under half a degree.
         const cs: number[] = [];
         for (const [u, w] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) { p.set(u, 0, w).applyMatrix4(m); cs.push(p.x, p.z); }
         obbSlices(cs, (ax, az, bx, bz) => col.addBox(ax, az, bx, bz, y + top, y - 1));
         continue;
       }
       col.addBox(Math.min(p.x, q.x), Math.min(p.z, q.z), Math.max(p.x, q.x), Math.max(p.z, q.z), y + top, y - 1);
-      this.casters.push(new THREE.BoxGeometry(x1 - x0, top - 0.6, z1 - z0).translate((x0 + x1) / 2, (top - 0.6) / 2, (z0 + z1) / 2)
-        .applyMatrix4(m).deleteAttribute('uv').deleteAttribute('normal'));
     }
     const c = CLOCKS[name];
     if (c) {

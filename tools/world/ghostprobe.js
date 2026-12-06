@@ -142,11 +142,16 @@ window.__ghostProbe = (() => {
     return hs;
   }
 
-  /** Probe one box. Returns {n, hit, origins:[reachable uncovered origins]}. */
+  /**
+   * Probe one box. Returns {n, hit, miss:[reachable uncovered origins], over, od, om}. A missed sample is looked at again
+   * with a ray through the whole box: if that finds something drawn deeper than 1 m in, the box stands out past what is
+   * drawn there (a wedge of solid outside the footprint, e.g. an axis box round a slightly turned building). over counts
+   * the face positions like that, od is the deepest overhang in metres and om the first such sample.
+   */
   function probeBox(b) {
     const col = G.col;
-    let n = 0, hit = 0; const miss = [];
-    if (!(b.y1 > b.y0) || b.y1 < -100) return { n, hit, miss };
+    let n = 0, hit = 0, over = 0, od = 0, om = null; const miss = [];
+    if (!(b.y1 > b.y0) || b.y1 < -100) return { n, hit, miss, over, od, om };
     const w = b.x1 - b.x0, d = b.z1 - b.z0;
     const faces = [
       [b.x0, b.z0, b.x0, b.z1, -1, 0, w], [b.x1, b.z0, b.x1, b.z1, 1, 0, w],
@@ -158,6 +163,7 @@ window.__ghostProbe = (() => {
         const f = (i + 0.5) / m, fx = ax + (bx - ax) * f, fz = az + (bz - az) * f;
         const ox = fx + nx * OUT, oz = fz + nz * OUT;
         const base = floorAt(ox, oz, b.y1 - 0.3, b);
+        let posOver = 0;
         for (const y of heights(b, base)) {
           if (col.pointBlocked(ox, oz, y)) continue; // inside a neighbour: nobody stands there
           n++;
@@ -166,11 +172,17 @@ window.__ghostProbe = (() => {
           // than a person between two drawn things is not a doorway).
           const tx = -nz * 0.3, tz = nx * 0.3, sx = fx + nx * REACH, sz = fz + nz * REACH;
           if (ray(sx, y, sz, -nx, 0, -nz, len, true) < Infinity || ray(sx + tx, y, sz + tz, -nx, 0, -nz, len, true) < Infinity || ray(sx - tx, y, sz - tz, -nx, 0, -nz, len, true) < Infinity) hit++;
-          else miss.push([+ox.toFixed(2), +y.toFixed(2), +oz.toFixed(2), nx, nz]);
+          else {
+            miss.push([+ox.toFixed(2), +y.toFixed(2), +oz.toFixed(2), nx, nz]);
+            const deep = REACH + Math.min(12, depth + 0.3);
+            const t = Math.min(ray(sx, y, sz, -nx, 0, -nz, deep, true), ray(sx + tx, y, sz + tz, -nx, 0, -nz, deep, true), ray(sx - tx, y, sz - tz, -nx, 0, -nz, deep, true));
+            if (t < Infinity && t - REACH > IN) { posOver = Math.max(posOver, t - REACH); if (!om) om = [+ox.toFixed(2), +y.toFixed(2), +oz.toFixed(2), nx, nz]; }
+          }
         }
+        if (posOver) { over++; od = Math.max(od, +posOver.toFixed(2)); }
       }
     }
-    return { n, hit, miss };
+    return { n, hit, miss, over, od, om };
   }
 
   function probeProp(p) {
