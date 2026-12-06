@@ -312,6 +312,15 @@ export function encodePlayerState(s: PlayerState, out?: ArrayBuffer): ArrayBuffe
   return buf;
 }
 
+/**
+ * The furthest from the middle of the map, in metres, that a position read from another browser may be (each axis; the
+ * whole world, mainland too, is well inside it). Further, or not a number, and the frame is not well formed: a sender's
+ * own bug or a hand-made frame, never a place to put somebody. Receiver side only (no version change).
+ */
+export const WIRE_FAR = 20000;
+const onMap = (x: number, y: number, z: number): boolean =>
+  Math.abs(x) <= WIRE_FAR && Math.abs(y) <= WIRE_FAR && Math.abs(z) <= WIRE_FAR;
+
 /** Null when the frame is not a well formed player state. Fills `out` if given. */
 export function decodePlayerState(buf: ArrayBuffer, out?: PlayerState): PlayerState | null {
   if (buf.byteLength < PLAYER_STATE_BYTES) return null;
@@ -336,7 +345,7 @@ export function decodePlayerState(buf: ArrayBuffer, out?: PlayerState): PlayerSt
   const pd = d.getUint8(33);
   s.pose = pd & POSE_MASK;
   s.damage = (pd >> STATE_DAMAGE_SHIFT) & 15;
-  if (!Number.isFinite(s.x) || !Number.isFinite(s.y) || !Number.isFinite(s.z)) return null;
+  if (!onMap(s.x, s.y, s.z)) return null;
   return s;
 }
 
@@ -1659,7 +1668,7 @@ export function decodeCrewBack(buf: ArrayBuffer): (CrewBackRec & { id: number; s
     x: d.getFloat32(8, true), y: d.getFloat32(12, true), z: d.getFloat32(16, true), yaw: (d.getUint16(20, true) / 65535) * TAU,
     vx: d.getInt16(22, true) / 100, vz: d.getInt16(24, true) / 100,
   };
-  return Number.isFinite(r.x) && Number.isFinite(r.y) && Number.isFinite(r.z) ? r : null;
+  return onMap(r.x, r.y, r.z) ? r : null;
 }
 
 // ---- Jobs shown to the others (stage 4, step 5; net/jobs.ts) ----

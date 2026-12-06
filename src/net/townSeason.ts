@@ -159,7 +159,7 @@ export class TownSeason {
   /** A ToHost frame: true if it was this kind (whether or not acted on). */
   toHost(buf: ArrayBuffer): boolean {
     const m = decodeSeason(buf);
-    if (!m) return new Uint8Array(buf, 2, 1)[0] === ToHostKind.Season;
+    if (!m) return buf.byteLength > 2 && new Uint8Array(buf, 2, 1)[0] === ToHostKind.Season;
     if (!this.l.isHost() || !this.l.isRemote(m.id)) return true;
     this.stats.got++;
     const next = { ...(this.fact ?? this.mine(0)), by: m.id };

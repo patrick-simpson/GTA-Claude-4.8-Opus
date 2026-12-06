@@ -339,8 +339,9 @@ export class Town {
 
   private sky(now: number): void {
     const g = this.game, sky = g.sky, state = g.state;
-    // The title card holds an hour of its own; the town's begins with the game.
-    const led = this.online && Number.isFinite(this.svcOff) && state === 'play';
+    // The title card holds an hour of its own; the town's begins with the game. The host bot (hostbot.ts) never leaves
+    // the card, but the town it runs is the town's: its hour and weather, which the traffic and the crowd follow.
+    const led = this.online && Number.isFinite(this.svcOff) && (state === 'play' || this.conn.bot !== '');
     // (Coming off the title card the card puts its held hour and weather back a moment after the game starts: for
     // that moment the town's are simply set, so the game does not open on a time lapse and a 20 second change of weather.)
     if (state !== this.lastState) { if (this.lastState !== 'play' && this.lastState !== 'paused') this.snapUntil = now + START_SNAP_MS; this.lastState = state; }

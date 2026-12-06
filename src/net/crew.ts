@@ -326,6 +326,14 @@ export class TownCrew implements CrewLink {
     this.stats.hitsDone++; this.stats.hitDamageDone += dmg; if (how === CrewHitHow.Ram) this.stats.ramsDone++;
   }
 
+  /**
+   * Somebody has arrived (index.ts): a starter with a crew says who is on it again, or the newcomer would not know they
+   * are busy and could draft them onto a second mission. (Saying it twice changes nothing for those who knew.)
+   */
+  refresh(): void {
+    if (this.team.length && this.mIdx) this.sendTeam(this.mIdx, this.team);
+  }
+
   private sendTeam(mIdx: number, ids: number[]): void {
     if (!this.inTown) return;
     if (this.send(encodeCrewTeam(mIdx, ids))) { this.stats.teams++; this.force = true; this.thingsForce = true; }
