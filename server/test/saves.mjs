@@ -182,16 +182,30 @@ try {
   for (let i = 0; i < 25; i++) { const x = await call({ op: 'put', k: F, base: rev, at: i, doc: doc(i) }); if (x.s === 200) rev = x.j.rev; else if (x.s === 429) limited++; }
   check(rev === 20 && limited === 5, 'a device is held to 20 puts in 10 minutes', `${rev} ok, ${limited} limited`);
 
-  // link attempts: 12 wrong codes pause all claims
-  const G = secret();
+  // link attempts: 3 wrong codes lock THAT device out of claiming; other devices are not affected
+  const G = secret(), H = secret();
   const codes = [];
-  for (let i = 0; i < 16; i++) { const x = await call({ op: 'claim', k: secret(), code: 'ABCDEFG' + 'HJKLMNPQRSTUVWXYZ'[i] }); codes.push(x.s); }
-  const n404 = codes.filter((s) => s === 404).length;
-  check(n404 === 12 && codes.slice(0, n404).every((s) => s === 404) && codes.slice(n404).every((s) => s === 429), 'after 12 wrong codes claims pause (429)', codes.join(','));
+  for (let i = 0; i < 6; i++) { const x = await call({ op: 'claim', k: G, code: 'ABCDEFG' + 'HJKLMNPQRSTUVWXYZ'[i] }); codes.push(x.s); }
+  check(codes.slice(0, 3).every((s) => s === 404) && codes.slice(3).every((s) => s === 429), 'after 3 wrong codes that device is locked out (429)', codes.join(','));
+  const many = [];
+  for (let i = 0; i < 16; i++) { const x = await call({ op: 'claim', k: secret(), code: 'ABCDEFG' + 'HJKLMNPQRSTUVWXYZ'[i] }); many.push(x.s); }
+  check(many.every((s) => s === 404), 'wrong codes from sixteen other devices pause nobody else', many.join(','));
   r = await call({ op: 'link', k: D });
-  check(r.s === 200, 'making a code still works while claims are paused');
-  r = await call({ op: 'claim', k: G, code: r.j.code });
-  check(r.s === 429, 'but a correct code cannot be claimed during the pause either');
+  check(r.s === 200, 'making a code still works');
+  const good = r.j.code;
+  r = await call({ op: 'claim', k: G, code: good });
+  check(r.s === 429, 'a locked-out device cannot claim even a correct code');
+  r = await call({ op: 'claim', k: H, code: good });
+  check(r.s === 200, 'but another device can claim it');
+  if (WORKER) {
+    // the lockout and the put limit live in the Durable Object's storage, not its memory: a restart does not forget them
+    await stop();
+    await start();
+    r = await call({ op: 'claim', k: G, code: 'ABCDEFGH' });
+    check(r.s === 429, 'a restart does not clear the lockout (Worker)', String(r.s));
+    r = await call({ op: 'put', k: F, base: rev, at: 99, doc: doc(99) });
+    check(r.s === 429, 'nor the put limit (Worker)', String(r.s));
+  }
 } catch (e) {
   check(false, 'the test ran to the end', String((e && e.stack) || e).slice(0, 500));
 } finally {

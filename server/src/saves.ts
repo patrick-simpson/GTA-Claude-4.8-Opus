@@ -20,7 +20,8 @@
 // Limits (all answered before any storage is touched where possible): the document is at most DOC_MAX characters
 // and has a fixed outline; per device 20 puts, 40 gets and 6 link codes per 10 minutes; a code is 8 characters of
 // a 32-letter alphabet, lives 10 minutes, and dies on first use, right or wrong; claims are limited per device and
-// across the whole service, and after 12 wrong codes in 10 minutes claims pause until the window clears; at most
+// across the whole service, and a device that sends 3 wrong codes in 10 minutes is locked out of claiming for the rest
+// of the window (per device, so one stranger cannot pause everybody's linking); at most
 // MAX_SAVES saves and 200 new ones an hour; a daily allowance of operations so the shared Cloudflare account is
 // never put at risk (answered 503 "busy" past it).
 
@@ -40,10 +41,10 @@ export interface SaveLimits {
   maxSaves: number; newPerHour: number;
   /** Per device in 10 minutes. */
   put: number; get: number; link: number; claim: number;
-  /** Wrong codes in 10 minutes, service-wide, before claims pause. */
+  /** Wrong codes in 10 minutes, per device, before that device's claims pause. */
   claimFails: number;
 }
-export const DEFAULT_LIMITS: SaveLimits = { dayOps: 8000, dayPuts: 5000, maxSaves: 20000, newPerHour: 200, put: 20, get: 40, link: 6, claim: 5, claimFails: 12 };
+export const DEFAULT_LIMITS: SaveLimits = { dayOps: 8000, dayPuts: 5000, maxSaves: 20000, newPerHour: 200, put: 20, get: 40, link: 6, claim: 5, claimFails: 3 };
 
 export interface SaveRow { rev: number; at: number; doc: string }
 export interface CodeRow { h: string; id: string; exp: number }
@@ -63,7 +64,20 @@ export interface SaveBackend {
   takeCode(h: string): CodeRow | null;
   purgeCodes(now: number): void;
   countSaves(): number;
+  /**
+   * Counters that must outlive the process (the Durable Object forgets its memory whenever it is quiet for a few
+   * seconds): a count and when its window ends. A backend that cannot keep them may keep them in memory.
+   */
+  counterGet(key: string): { n: number; exp: number } | null;
+  counterSet(key: string, n: number, exp: number): void;
+  /** Drop counters whose window has ended. */
+  purgeCounters(now: number): void;
 }
+
+/** The longest window any Limiter key uses (the hourly "new saves" count used to be swept by a 10-minute window). */
+const LIMITER_KEEP_MS = 3_600_000;
+/** The day's counts are stored once per this many operations (rows written are rationed); a fresh start assumes the worst. */
+const DAY_BLOCK = 4;
 
 /** A sliding count of events by key, in memory (a restart forgets it, which only ever lets one more through). */
 export class Limiter {
@@ -74,12 +88,12 @@ export class Limiter {
     if (a.length >= max) { this.m.set(key, a); return false; }
     a.push(now);
     this.m.set(key, a);
-    if (this.m.size > 6000) this.sweep(now, ms);
+    if (this.m.size > 6000) this.sweep(now);
     return true;
   }
   count(key: string, ms: number, now: number): number { return (this.m.get(key) ?? []).filter((t) => now - t < ms).length; }
-  private sweep(now: number, ms: number): void {
-    for (const [k, a] of this.m) if (!a.some((t) => now - t < ms)) this.m.delete(k);
+  private sweep(now: number): void {
+    for (const [k, a] of this.m) if (!a.some((t) => now - t < LIMITER_KEEP_MS)) this.m.delete(k);
   }
 }
 
@@ -88,14 +102,29 @@ export interface SaveState {
   limiter: Limiter;
   limits: SaveLimits;
   day: string; ops: number; puts: number;
+  /** What the day's counts were last stored as. */
+  opsSaved: number; putsSaved: number;
 }
 export function newState(backend: SaveBackend, limits: Partial<SaveLimits> = {}): SaveState {
-  return { backend, limiter: new Limiter(), limits: { ...DEFAULT_LIMITS, ...limits }, day: '', ops: 0, puts: 0 };
+  return { backend, limiter: new Limiter(), limits: { ...DEFAULT_LIMITS, ...limits }, day: '', ops: 0, puts: 0, opsSaved: 0, putsSaved: 0 };
 }
 
 export interface SaveReply { status: number; body: Record<string, unknown> }
 const fail = (status: number, err: string, extra: Record<string, unknown> = {}): SaveReply => ({ status, body: { ok: 0, err, ...extra } });
 const ok = (body: Record<string, unknown> = {}): SaveReply => ({ status: 200, body: { ok: 1, ...body } });
+
+/**
+ * A count that survives the object being put to sleep: a fixed window kept in the backend. (Gets stay in the in-memory
+ * Limiter: they write nothing, are bounded by the daily allowance, and a row written per read would spend the free tier.)
+ */
+function persistHit(B: SaveBackend, key: string, max: number, ms: number, now: number): boolean {
+  const c = B.counterGet(key);
+  const live = c !== null && c.exp > now;
+  const n = live ? c.n : 0;
+  if (n >= max) return false;
+  B.counterSet(key, n + 1, live ? c.exp : now + ms);
+  return true;
+}
 
 const SECRET = /^[A-Za-z0-9_-]{43}$/;
 const TEN_MIN = 10 * 60_000;
@@ -155,9 +184,22 @@ export async function handleSave(text: string, st: SaveState, now: number): Prom
   const L = st.limits, B = st.backend, lim = st.limiter;
 
   const day = new Date(now).toISOString().slice(0, 10);
-  if (day !== st.day) { st.day = day; st.ops = 0; st.puts = 0; }
+  if (day !== st.day) {
+    // A new day, or a fresh start of the object: take up what was stored (plus what may have gone unstored since).
+    st.day = day;
+    const o = B.counterGet('ops:' + day), p = B.counterGet('puts:' + day);
+    st.opsSaved = o ? o.n : 0; st.ops = o ? o.n + DAY_BLOCK - 1 : 0;
+    st.putsSaved = p ? p.n : 0; st.puts = p ? p.n + DAY_BLOCK - 1 : 0;
+    B.purgeCounters(now);
+  }
   if (st.ops >= L.dayOps) return fail(503, 'busy');
   st.ops++;
+  const dayEnd = Date.parse(day) + 86_400_000;
+  if (st.ops - st.opsSaved >= DAY_BLOCK) { B.counterSet('ops:' + day, st.ops, dayEnd); st.opsSaved = st.ops; }
+  const countPut = (): void => {
+    st.puts++;
+    if (st.puts - st.putsSaved >= DAY_BLOCK) { B.counterSet('puts:' + day, st.puts, dayEnd); st.putsSaved = st.puts; }
+  };
 
   const dev = await sha256Hex('pc-device:' + q.k);
   const id = B.deviceSave(dev);
@@ -171,7 +213,7 @@ export async function handleSave(text: string, st: SaveState, now: number): Prom
       return ok({ rev: row.rev, at: row.at, devices: B.deviceCount(id), doc: JSON.parse(row.doc) });
     }
     case 'put': {
-      if (!lim.hit('put:' + dev, L.put, TEN_MIN, now)) return fail(429, 'slow down');
+      if (!persistHit(B, 'put:' + dev, L.put, TEN_MIN, now)) return fail(429, 'slow down');
       if (!goodDoc(q.doc)) return fail(400, 'bad document');
       const docText = JSON.stringify(q.doc);
       if (docText.length > DOC_MAX) return fail(413, 'too big');
@@ -181,9 +223,9 @@ export async function handleSave(text: string, st: SaveState, now: number): Prom
       if (st.puts >= L.dayPuts) return fail(503, 'busy');
       if (!id) {
         if (base !== 0) return fail(404, 'unknown');
-        if (B.countSaves() >= L.maxSaves || !lim.hit('new', L.newPerHour, 3_600_000, now)) return fail(503, 'busy');
+        if (B.countSaves() >= L.maxSaves || !persistHit(B, 'new', L.newPerHour, 3_600_000, now)) return fail(503, 'busy');
         const nid = randomHex(16);
-        st.puts++;
+        countPut();
         B.writeSave(nid, { rev: 1, at, doc: docText });
         B.addDevice(dev, nid);
         return ok({ rev: 1 });
@@ -191,13 +233,14 @@ export async function handleSave(text: string, st: SaveState, now: number): Prom
       const row = B.readSave(id);
       if (!row) return fail(404, 'unknown');
       if (q.force !== true && base !== row.rev) return fail(409, 'changed', { rev: row.rev, at: row.at });
-      st.puts++;
+      countPut();
       B.writeSave(id, { rev: row.rev + 1, at, doc: docText });
       return ok({ rev: row.rev + 1 });
     }
     case 'link': {
       B.purgeCodes(now);
-      if (!lim.hit('link:' + dev, L.link, TEN_MIN, now)) return fail(429, 'slow down');
+      B.purgeCounters(now);
+      if (!persistHit(B, 'link:' + dev, L.link, TEN_MIN, now)) return fail(429, 'slow down');
       if (!id) return fail(404, 'unknown');
       if (B.deviceCount(id) >= MAX_DEVICES) return fail(409, 'full');
       const code = makeCode();
@@ -206,13 +249,17 @@ export async function handleSave(text: string, st: SaveState, now: number): Prom
     }
     case 'claim': {
       B.purgeCodes(now);
-      if (!lim.hit('claim:' + dev, L.claim, TEN_MIN, now) || !lim.hit('claim-all', L.claim * 40, TEN_MIN, now)) return fail(429, 'slow down');
-      if (lim.count('claim-fail', TEN_MIN, now) >= L.claimFails) return fail(429, 'slow down');
+      B.purgeCounters(now);
+      // Locked out per device: a stranger's wrong codes pause only that stranger. The service-wide rate below stays as
+      // the ceiling on guessing (a code is 2^40 and every operation is inside the daily allowance).
+      const fails = B.counterGet('cf:' + dev);
+      if (fails && fails.exp > now && fails.n >= L.claimFails) return fail(429, 'slow down');
+      if (!persistHit(B, 'claim:' + dev, L.claim, TEN_MIN, now) || !persistHit(B, 'claim-all', L.claim * 40, TEN_MIN, now)) return fail(429, 'slow down');
       const code = cleanCode(q.code);
       const h = code ? await sha256Hex('pc-code:' + code) : null;
       const row = h ? B.takeCode(h) : null;
       if (!row || !h || !safeEq(row.h, h) || row.exp < now) {
-        lim.hit('claim-fail', 1e9, TEN_MIN, now);
+        persistHit(B, 'cf:' + dev, 1e9, TEN_MIN, now);
         return fail(404, 'badcode');
       }
       const target = B.readSave(row.id);

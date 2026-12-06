@@ -77,7 +77,9 @@ function loadKey() {
   chmodSync(KEY_FILE, 0o600);
   const key = createPrivateKey(pem);
   const pub = String(createPublicKey(key).export({ format: 'jwk' }).x);
-  writeFileSync(PUB_FILE, pub + '\n', { mode: 0o644 });
+  // (Beside and renamed: a reader never sees it half written.)
+  writeFileSync(PUB_FILE + '.tmp', pub + '\n', { mode: 0o644 });
+  renameSync(PUB_FILE + '.tmp', PUB_FILE);
   return { key, pub };
 }
 

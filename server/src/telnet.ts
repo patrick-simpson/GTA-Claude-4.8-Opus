@@ -72,7 +72,7 @@ export function telnetRelay(request: Request, env: TelnetEnv): Response {
     if (done) return;
     opened = true;
     clearTimeout(connectTimer);
-    ws.send(telnetNote('open'));
+    try { ws.send(telnetNote('open')); } catch { finish(null, 1011); return; }
     void pump(s);
   }, () => finish('down', TELNET_CLOSE.Down));
   s.closed.then(() => finish('end', TELNET_CLOSE.End), () => finish('end', TELNET_CLOSE.End));
@@ -86,22 +86,28 @@ export function telnetRelay(request: Request, env: TelnetEnv): Response {
         if (eof || done) break;
         if (value && value.byteLength) ws.send(value);
       }
-    } catch { /* the TCP side failed */ }
+    } catch { /* the TCP side failed, or the browser's socket closed under a send */ }
     finish('end', TELNET_CLOSE.End);
   }
 
   // Frames are written in the order they came, whether they arrive as ArrayBuffer or (newer runtimes) Blob.
   let chain: Promise<unknown> = Promise.resolve();
+  let queued = 0;
+  const QUEUE_MAX = 64 * 1024;
   ws.addEventListener('message', (e: MessageEvent) => {
     if (done || !opened || typeof e.data === 'string') return;
     const d = e.data as ArrayBuffer | Blob;
     const size = d instanceof Blob ? d.size : d.byteLength;
     if (size > TELNET_FRAME_MAX) { finish(null, TELNET_CLOSE.Bad); return; }
     typed = Date.now();
+    // A browser that sends faster than the BBS takes bytes is cut, not queued without end.
+    queued += size;
+    if (queued > QUEUE_MAX) { finish(null, TELNET_CLOSE.Bad); return; }
     const w = writer;
     chain = chain.then(async () => {
       if (done || !w) return;
       await w.write(new Uint8Array(d instanceof Blob ? await d.arrayBuffer() : d));
+      queued -= size;
     }).catch(() => finish('end', TELNET_CLOSE.End));
   });
   ws.addEventListener('close', () => finish(null, 1000));

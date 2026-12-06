@@ -75,6 +75,8 @@ export function telnetUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer
       if (done || !opened || !isBinary) return;
       typed = Date.now();
       tcp.write(data);
+      // A browser sending faster than the BBS takes bytes is cut, not buffered without end.
+      if (tcp.writableLength > 64 * 1024) finish(null, TELNET_CLOSE.Bad);
     });
     ws.on('close', () => finish(null, 1000));
   });

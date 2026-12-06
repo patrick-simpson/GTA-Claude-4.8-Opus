@@ -14,6 +14,8 @@ class SqlBackend implements SaveBackend {
     sql.exec('CREATE TABLE IF NOT EXISTS devices (hash TEXT PRIMARY KEY, id TEXT NOT NULL)');
     sql.exec('CREATE INDEX IF NOT EXISTS devices_id ON devices (id)');
     sql.exec('CREATE TABLE IF NOT EXISTS codes (h TEXT PRIMARY KEY, id TEXT NOT NULL, exp INTEGER NOT NULL)');
+    // Rate limits and the day's counts: kept here because this object forgets its memory whenever it is quiet.
+    sql.exec('CREATE TABLE IF NOT EXISTS counters (k TEXT PRIMARY KEY, n INTEGER NOT NULL, exp INTEGER NOT NULL)');
   }
   deviceSave(hash: string): string | null {
     for (const r of this.sql.exec('SELECT id FROM devices WHERE hash = ?', hash)) return r.id as string;
@@ -48,6 +50,12 @@ class SqlBackend implements SaveBackend {
     return row;
   }
   purgeCodes(now: number): void { this.sql.exec('DELETE FROM codes WHERE exp < ?', now); }
+  counterGet(key: string): { n: number; exp: number } | null {
+    for (const r of this.sql.exec('SELECT n, exp FROM counters WHERE k = ?', key)) return { n: r.n as number, exp: r.exp as number };
+    return null;
+  }
+  counterSet(key: string, n: number, exp: number): void { this.sql.exec('INSERT OR REPLACE INTO counters (k, n, exp) VALUES (?, ?, ?)', key, n, exp); }
+  purgeCounters(now: number): void { this.sql.exec('DELETE FROM counters WHERE exp < ?', now); }
   countSaves(): number {
     for (const r of this.sql.exec('SELECT COUNT(*) AS n FROM saves')) return r.n as number;
     return 0;

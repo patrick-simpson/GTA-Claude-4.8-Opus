@@ -123,8 +123,9 @@ export class City extends DurableObject<CityEnv> implements RoomEnv {
       const a = ws.deserializeAttachment() as Attachment | null;
       if (!a) continue;
       const s = new Sock(ws);
-      s.seat = { id: a.id, name: a.name, ms: a.ms, host: a.host };
-      s.n = a.n || 0;
+      s.seat = a.bot ? { id: a.id, name: a.name, ms: a.ms, host: a.host, bot: true } : { id: a.id, name: a.name, ms: a.ms, host: a.host };
+      // (Messages counted for an earlier UTC day belong to that day's count, which is gone: not added to today's.)
+      s.n = stored && stored.day === this.budget.day ? a.n || 0 : 0;
       unstored += s.n;
       this.socks.set(ws, s);
       this.room.restore(s, s.seat);
