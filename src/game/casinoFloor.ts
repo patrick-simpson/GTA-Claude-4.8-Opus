@@ -160,6 +160,13 @@ export class CasinoFloor {
       e.stopImmediatePropagation();
     }, true);
     // The phone's back gesture (and the browser's Back) stands her up.
+    // The page is closed, reloaded or sent to the background (a phone switching apps): stakes on the table are settled
+    // now, while the game can still pay them back, before ThingsToDo's own pagehide/hidden handler writes the save
+    // (this listener is added first, so it runs first). The stake is taken at once by ctx.pay, so without this a
+    // reload mid-round would keep the loss. Settling the round is what leave() already does, so a reload gets the
+    // stakes back once and only once.
+    addEventListener('pagehide', () => { if (this.seat) this.leave(); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && this.seat && this.seat.kind !== 'telnet') this.leave(); });
     addEventListener('popstate', () => { if (this.seat && this.pushed) { this.pushed = false; this.leave(); } });
   }
 
