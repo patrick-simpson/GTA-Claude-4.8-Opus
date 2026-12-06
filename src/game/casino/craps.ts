@@ -154,7 +154,8 @@ class Craps implements CasinoGame {
       this.ctx.report(net, `Craps: ${total}${res.pointBefore ? (total === 7 ? ' seven out' : ' point made') : ''}`);
       this.msgCls = net > 0 ? 'win' : net < 0 ? 'lose' : '';
       this.msg += net > 0 ? ` Round: you are up ${$(net)}.` : net < 0 ? ` Round: down ${$(-net)}.` : ' Round: even.';
-      this.staked = this.table.total() > 0 ? 0 : 0; this.back = 0;
+      // Place bets (and anything else the table keeps) stay on the felt: their stake belongs to the next round's net.
+      this.staked = this.table.total(); this.back = 0;
     }
     this.draw();
     this.root.querySelectorAll('.cr-die').forEach((e) => e.classList.add('land'));

@@ -158,7 +158,7 @@ class Slots implements CasinoGame {
     const sp = rd.spins[i];
     const free = i > 0;
     const fr = this.q('free');
-    if (free) { fr.hidden = false; fr.textContent = `Free spin ${i} of ${rd.spins.length - 1}${this.m.scatter && this.m.scatter.mult > 1 ? ` · wins x${this.m.scatter.mult}` : ''}`; if (i > 1) this.clearWins(); }
+    if (free) { fr.hidden = false; fr.textContent = `Free spin ${i} of ${rd.spins.length - 1}${this.m.scatter && this.m.scatter.mult > 1 ? ` · wins x${this.m.scatter.mult}` : ''}`; this.clearWins(); }
     const prev = this.grid;
     this.grid = sp.grid;
     let longest = 0;
