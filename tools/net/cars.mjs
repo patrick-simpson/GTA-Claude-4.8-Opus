@@ -544,7 +544,8 @@ try {
     const [n1, n2, pe2] = await Promise.all([D.net(), E.net(), E.parked()]);
     check(ok && n1.cars.asks === 0 && n1.cars.grants === 0, 'one gets into a parked car at once, without asking anybody', `asks ${n1.cars.asks}`);
     check(pe2.some((c) => c[0] === pick.id) && n2.cars.empty === 0 && n2.remotes.some((q) => q.vehicle === pick.kind), 'the other still has its own copy of that car in its place, and sees the first drive theirs: as before this step', `${pe2.length} parked on the other screen`);
-    const wire = (t) => Object.keys(t.out.n).filter((k) => k.startsWith('2') || k.startsWith('4') || k.startsWith('5'));
+    // The town board's and the casino board's score offers (ToHost kinds 200 and 201) are not about cars: leave them out.
+    const wire = (t) => Object.keys(t.out.n).filter((k) => (k.startsWith('2') || k.startsWith('4') || k.startsWith('5')) && !/(^|\D)20[01]$/.test(k));
     const quiet = (x) => x.cars.parkedSent + x.cars.parkedGot + x.cars.asks + x.cars.asked + x.cars.leaves + x.cars.stood + x.cars.answerBytes + x.cars.askBytes + x.traffic.framesSent + x.traffic.framesGot === 0;
     check(wire(D).length === 0 && wire(E).length === 0 && quiet(n1) && quiet(n2), 'and nothing about cars is sent on the backup: no World, ToHost or ToPlayer frame', `by each page's own counts, and on the wire (kinds seen there: ${[...new Set([...Object.keys(D.out.n), ...Object.keys(E.out.n)])].join(', ') || 'none; a socket opened before the test was listening is not seen'})`);
     const errs = [...D.errors, ...E.errors];
