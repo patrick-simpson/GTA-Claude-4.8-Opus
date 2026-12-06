@@ -52,22 +52,48 @@ export class GameAudio {
     try { on = new URLSearchParams(location.search).get('audio') !== '0'; } catch { /* no address */ }
     this.enabled = on && typeof AudioContext !== 'undefined';
     if (!this.enabled) return;
-    for (const ev of ['pointerdown', 'pointerup', 'keydown', 'touchend'] as const) addEventListener(ev, this.unlock, { capture: true, passive: true });
+    this.arm();
     game.on('pause', (e) => { this.paused = e.on; this.sync(); });
     document.addEventListener('visibilitychange', () => this.sync());
+    // A phone call, Siri or an alarm can leave the context "interrupted" (iOS) or "suspended" with the page still showing:
+    // the next touch must be able to bring it back (audit AUD-BUG-04). The tab coming back to the front tries too.
+    addEventListener('pageshow', () => this.sync());
   }
+
+  /** Listen for the gestures that may start the context. Re-armed whenever the context stops running without us asking. */
+  private arm(): void {
+    if (this.armed) return;
+    this.armed = true;
+    for (const ev of ['pointerdown', 'pointerup', 'keydown', 'touchend'] as const) addEventListener(ev, this.unlock, { capture: true, passive: true });
+  }
+  private armed = false;
 
   /** A gesture happened: make the context if there is none, and start it if it should be running. */
   private wake(): void {
     if (!this.ctx) {
       try { this.ctx = new AudioContext({ latencyHint: 'interactive' }); } catch { return; }
+      this.ctx.addEventListener('statechange', () => {
+        const s = this.ctx?.state as string | undefined;
+        // "interrupted" is Safari's (a call took the audio); a context we did not suspend ourselves also wants a nudge.
+        if (s === 'interrupted') this.arm();
+        else if (s === 'suspended' && !this.sleeping()) this.arm();
+        else if (s === 'running') this.sync();
+      });
       this.core = new AudioCore(this.ctx);
       this.build(this.core);
       this.applySettings();
       this.core.setWorld(!this.paused);
     }
     this.sync();
-    if (this.ctx.state === 'running') for (const ev of ['pointerdown', 'pointerup', 'keydown', 'touchend'] as const) removeEventListener(ev, this.unlock, { capture: true });
+    if (this.ctx.state === 'running') {
+      this.armed = false;
+      for (const ev of ['pointerdown', 'pointerup', 'keydown', 'touchend'] as const) removeEventListener(ev, this.unlock, { capture: true });
+    }
+  }
+
+  /** True when we ourselves want the context asleep (hidden, muted or paused), so a suspended state is not an interruption. */
+  private sleeping(): boolean {
+    return document.visibilityState === 'hidden' || save.data.settings.volMaster <= 0 || this.paused;
   }
 
   /** Everything that makes sound is made here, once, after the first gesture. */
@@ -132,6 +158,8 @@ export class GameAudio {
       const vx = (p.x - this.px) / dt, vz = (p.z - this.pz) / dt;
       if (Math.hypot(vx, vz) > 120) { this.vx = 0; this.vz = 0; } else { this.vx += (vx - this.vx) * 0.2; this.vz += (vz - this.vz) * 0.2; }
     }
+    // A NaN camera must never reach an AudioParam (audit AUD-BUG-02): keep the last good listener for this frame.
+    if (!(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z) && Number.isFinite(e[0]) && Number.isFinite(e[2]))) return;
     this.px = p.x; this.pz = p.z;
     core.setListener(p.x, p.y, p.z, e[0], e[2], this.vx, this.vz);
     for (const part of this.parts) part.update(dt);

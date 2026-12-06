@@ -21,6 +21,8 @@ export class BetPanel {
   private msg = '';
   private rev = -1;
   private drawn = 0;
+  private html = '';
+  private left = 0;
   private tagText = '';
 
   constructor(private readonly game: Game, private readonly bets: Betting) {
@@ -98,7 +100,8 @@ export class BetPanel {
     if (!w) h += '<h3>Nothing to bet on</h3><div class="bt-sub">Bets open when somebody calls a street race or a derby in town and you are not in it. At the Flounder Field gate, Z puts on a derby of eight locals to bet on.</div>';
     else {
       const why = b.blocked(w), left = Math.max(0, Math.ceil(b.left(w) / 1000));
-      const status = w.state === 'open' ? `Open · closes in ${left} s` : w.state === 'closed' ? 'Closed · underway' : w.state === 'settled' ? 'Finished' : 'Called off';
+      this.left = left;
+      const status = w.state === 'open' ? `Open · closes in <span class="bt-left">\u0001</span> s` : w.state === 'closed' ? 'Closed · underway' : w.state === 'settled' ? 'Finished' : 'Called off';
       h += `<h3>${esc(w.title)} <small>· ${status}</small></h3>`;
       if (w.bet) {
         const bet = w.bet;
@@ -123,7 +126,11 @@ export class BetPanel {
     h += `<div class="bt-msg">${esc(this.msg)}</div>`;
     h += `<div class="bt-bar"><span>You have ${money(Math.max(0, g.player.money))} · won ${money(rec['bt.won'] ?? 0)} · lost ${money(rec['bt.lost'] ?? 0)}</span><button class="bt-btn alt" data-act="close">Close</button></div>`;
     h += '<div class="bt-note">The odds come from how many are in it and who holds the record; the house keeps a share of every bet, so it is for fun, not for profit.</div>';
-    this.card.innerHTML = h;
+    // The countdown ticks in place; the card itself is only rebuilt when its markup changed, so a click or the keyboard focus
+    // is not lost to the once-a-second redraw (audit UI-BUG-03).
+    if (h !== this.html) { this.html = h; this.card.innerHTML = h.replace('\u0001', String(this.left)); }
+    const c = this.card.querySelector('.bt-left');
+    if (c && c.textContent !== String(this.left)) c.textContent = String(this.left);
   }
 
   private click(e: Event): void {

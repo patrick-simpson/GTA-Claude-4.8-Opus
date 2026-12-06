@@ -43,7 +43,8 @@ export function mulberry(seed: number): () => number {
   };
 }
 
-const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
+// NaN-safe: a NaN falls to the lower bound, so it can never reach an AudioParam (audit AUD-BUG-02).
+const clamp = (v: number, a: number, b: number): number => (v >= a ? (v <= b ? v : b) : a);
 const smooth = (t: number): number => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
 export class AudioCore {
@@ -238,7 +239,8 @@ export class AudioCore {
   place(x: number, y: number, z: number, o: PlaceOpts = {}): Spot | null {
     const ref = o.ref ?? 8, max = o.max ?? 220;
     const g = this.gainAt(x, y, z, ref, max);
-    if (g < 0.004) return null;
+    if (!(g >= 0.004)) return null; // also refuses a NaN
+    this.sweep();
     const c = this.ctx, d = Math.hypot(x - this.lx, y - this.ly, z - this.lz);
     const gain = c.createGain(); gain.gain.value = g;
     const pan = c.createStereoPanner(); pan.pan.value = this.panAt(x, z);
@@ -251,12 +253,25 @@ export class AudioCore {
     }
     gain.connect(pan); pan.connect(this.bus[o.bus ?? 'sfx']);
     const wet = o.wet ?? 0.25;
+    let send: GainNode | null = null;
     if (wet > 0) {
       // The tail holds up better than the direct sound: far-off bangs are mostly echo.
-      const send = c.createGain(); send.gain.value = wet * (0.5 + 0.5 * Math.min(1, d / 60)) / Math.max(g, 0.25) * g;
+      send = c.createGain(); send.gain.value = wet * (0.5 + 0.5 * Math.min(1, d / 60)) / Math.max(g, 0.25) * g;
       gain.connect(send); send.connect(this.revIn[o.bus ?? 'sfx']);
     }
+    this.chains.push({ t: c.currentTime, pan, send });
     return { in: head, g, lag: d / SOUND_SPEED, d };
+  }
+
+  /** Placed one-shots still hooked to a bus: each is cut loose once it is long finished (AUD-PERF-01). */
+  private readonly chains: { t: number; pan: StereoPannerNode; send: GainNode | null }[] = [];
+  /** The longest one-shot (a train passing, a megaphone speech) plus its travel time is well inside this. */
+  private static readonly CHAIN_LIFE = 60;
+  private sweep(): void {
+    const old = this.ctx.currentTime - AudioCore.CHAIN_LIFE, a = this.chains;
+    let n = 0;
+    while (n < a.length && a[n].t < old) { a[n].pan.disconnect(); a[n].send?.disconnect(); n++; }
+    if (n) a.splice(0, n);
   }
 
   /** An input for a sound with no position (the player's own car, the UI). */

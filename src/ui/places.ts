@@ -29,6 +29,15 @@ export interface MapView {
   redraw(): void;
 }
 
+/** Make `el.innerHTML = same markup` a no-op, so a periodic refresh leaves focus, hover and a click in progress alone. */
+function skipSameHtml(el: HTMLElement): void {
+  const d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+  if (!d || !d.get || !d.set) return;
+  const get = d.get, set = d.set;
+  let last = el.innerHTML;
+  Object.defineProperty(el, 'innerHTML', { configurable: true, get() { return get.call(el) as string; }, set(v: string) { if (v === last) return; last = v; set.call(el, v); } });
+}
+
 export class PlacesPanel {
   readonly el: HTMLElement;
   private readonly q: HTMLInputElement;
@@ -87,6 +96,9 @@ export class PlacesPanel {
     this.list = el.querySelector('.pl-list') as HTMLElement;
     this.foot = el.querySelector('.pl-foot') as HTMLElement;
     this.sel = el.querySelector('.pl-sel') as HTMLElement;
+    // The once-a-second refresh of the Events tab must not rebuild a list that has not changed: a rebuild between mousedown and
+    // mouseup eats the click and drops keyboard focus (audit UI-BUG-03). Setting identical markup is skipped.
+    skipSameHtml(this.list); skipSameHtml(this.sel);
     this.chips.innerHTML = [`<button type="button" class="pl-chip on" data-cat="">All</button>`, `<button type="button" class="pl-chip pl-ntchip" data-cat="notice"><i style="background:#e4a11b"></i>Notice</button>`, `<button type="button" class="pl-chip pl-gigchip" data-cat="gigs"><i style="background:#2a9d8f"></i>Gigs</button>`, `<button type="button" class="pl-chip pl-evchip" data-cat="events"><i style="background:#b3262e"></i>Events</button>`, `<button type="button" class="pl-chip pl-phchip" data-cat="photos"><i style="background:#6a4c93"></i>Photos</button>`, ...(STREETS_NEW ? [`<button type="button" class="pl-chip pl-fdchip" data-cat="finds"><i style="background:#f0c419"></i>Finds</button>`] : []), ...(this.todo.townsfolk.on ? [`<button type="button" class="pl-chip pl-tfchip" data-cat="folk"><i style="background:#e07a3a"></i>Townsfolk</button>`] : []), ...(this.todo.project.on ? [`<button type="button" class="pl-chip pl-pjchip" data-cat="project"><i style="background:#2f5d4a"></i>Project</button>`] : []), `<button type="button" class="pl-chip pl-hubchip" data-cat="hubs"><i style="background:#e4572e"></i>Cab stops</button>`, ...(STATIONS.length ? [`<button type="button" class="pl-chip pl-railchip" data-cat="rail"><i style="background:#2a7a45"></i>Train stations</button>`] : []), ...(STREETS_NEW ? [`<button type="button" class="pl-chip pl-ferrychip" data-cat="ferry"><i style="background:#1d5566"></i>Ferry</button>`] : []), ...CATEGORIES.map((c) => `<button type="button" class="pl-chip" data-cat="${c}"><i style="background:${CAT_COLOR[c]}"></i>${esc(CATEGORY_NAME[c])}</button>`)].join('');
 
     (el.querySelector('.pl-tab') as HTMLElement).addEventListener('click', () => this.fold(!el.classList.contains('fold')));
@@ -185,7 +197,9 @@ export class PlacesPanel {
       const d = Math.hypot(x.x - p.x, x.z - p.z);
       return `<li><button type="button" class="pl-row${x.when.open ? ' on' : ''}" data-i="${i}"><i style="background:#b3262e"></i><span class="pl-nm">${esc(x.title)} · ${esc(x.day)}</span><span class="pl-sub">${esc(x.where)} · ${distText(d)} · ${esc(x.text)}</span></button></li>`;
     }).join('');
-    this.foot.innerHTML = `Evenings, 5 pm to 11 pm on the town clock · the same for everyone · a toast tells you when one opens nearby${ev.hasAntlers ? ` · <button type="button" class="pl-ant">Antlers: ${ev.wearingAntlers ? 'on' : 'off'}</button>` : ''}`;
+    const footHtml = `Evenings, 5 pm to 11 pm on the town clock · the same for everyone · a toast tells you when one opens nearby${ev.hasAntlers ? ` · <button type="button" class="pl-ant">Antlers: ${ev.wearingAntlers ? 'on' : 'off'}</button>` : ''}`;
+    // The other tabs write the foot with textContent, so check it still holds this text before skipping the rewrite.
+    if (this.foot.dataset.k !== footHtml || !this.foot.firstChild?.textContent?.startsWith('Evenings,')) { this.foot.innerHTML = footHtml; this.foot.dataset.k = footHtml; }
     this.sel.innerHTML = ''; this.sel.classList.remove('on');
   }
 

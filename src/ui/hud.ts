@@ -1030,8 +1030,8 @@ export class Hud implements HudApi {
   <div class="hud-hint"></div>
   <div class="hud-objective"><span class="hud-lbl">Current business</span><span class="hud-objective-tx"></span></div>
   <div class="hud-timer hud-slip"><span class="hud-lbl"></span><b></b></div>
-  <div class="hud-sub"><b></b><span></span></div>
-  <div class="hud-cc"><b></b><span></span></div>
+  <div class="hud-sub" aria-live="polite"><b></b><span></span></div>
+  <div class="hud-cc" aria-live="polite"><b></b><span></span></div>
   <div class="hud-place"><div class="hud-place-in"><div class="hud-place-t"></div><div class="hud-place-s"></div></div></div>
   <div class="hud-stamp"><div class="hud-stamp-in"><div class="hud-stamp-t"></div><div class="hud-stamp-s"></div></div></div>
   <div class="hud-keys hud-slip">

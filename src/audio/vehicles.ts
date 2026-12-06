@@ -20,8 +20,9 @@ import { mulberry, type AudioCore } from './audio';
 import * as sfx from './sfx';
 import { ASPHALT, SURF_SOUND, detect, newSample, type Sample } from './surface';
 
-const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
-const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+// NaN-safe: a NaN falls to the lower bound, so it can never reach an AudioParam (audit AUD-BUG-02).
+const clamp = (v: number, a: number, b: number): number => (v >= a ? (v <= b ? v : b) : a);
+const clamp01 = (v: number): number => (v >= 0 ? (v <= 1 ? v : 1) : 0);
 
 export interface EngineSpec {
   /** Cylinders: the firing harmonic of the cycle. 0 = electric. */
@@ -476,10 +477,16 @@ export class HornVoice {
     }
   }
   release(t: number): void {
-    this.g.gain.cancelScheduledValues(t);
-    this.g.gain.setValueAtTime(this.level, t);
-    this.g.gain.linearRampToValueAtTime(0, t + 0.05);
+    // Fall from wherever the gain is now: a tap shorter than the attack must not jump up to full level first (AUD-BUG-05).
+    // cancelAndHoldAtTime is missing in Firefox and Safari; there the live value stands in for it.
+    const gp = this.g.gain as AudioParam & { cancelAndHoldAtTime?: (when: number) => AudioParam };
+    if (gp.cancelAndHoldAtTime) gp.cancelAndHoldAtTime(t);
+    else { const v = Math.min(gp.value, this.level); gp.cancelScheduledValues(t); gp.setValueAtTime(v, t); }
+    gp.linearRampToValueAtTime(0, t + 0.05);
     for (const o of this.oscs) o.stop(t + 0.08);
+    // Once the last voice has stopped, take the horn out of the graph.
+    const last = this.oscs[this.oscs.length - 1];
+    if (last) last.onended = () => { for (const o of this.oscs) o.disconnect(); this.g.disconnect(); };
   }
 }
 

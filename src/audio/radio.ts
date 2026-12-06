@@ -493,6 +493,7 @@ export class StationPlayer {
   readonly out: GainNode;
   /** The DJ talks over the song: voices.ts pulls this down while they do. */
   readonly duck: GainNode;
+  private send: GainNode | null = null;
   private readonly ch: Record<'drums' | 'bass' | 'stab' | 'pad' | 'lead' | 'lead2', GainNode>;
   private readonly src: AudioScheduledSourceNode[] = [];
   private bar = 0; private barT = 0; private idx = 0;
@@ -515,7 +516,7 @@ export class StationPlayer {
     tail.connect(this.out);
     this.duck = c.gain(1);
     this.out.connect(this.duck); this.duck.connect(dest);
-    const send = c.gain(st.wet); this.duck.connect(send); send.connect(c.reverbFor('music'));
+    const send = c.gain(st.wet); this.duck.connect(send); send.connect(c.reverbFor('music')); this.send = send;
     const mk = (level: number, pan: number): GainNode => { const g = c.gain(level), p = c.ctx.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(sum); return g; };
     this.ch = { drums: mk(st.mix.drums, 0), bass: mk(st.mix.bass, 0), stab: mk(st.mix.stab, -0.3), pad: mk(st.mix.pad, 0.25), lead: mk(st.mix.lead, 0.08), lead2: mk(st.mix.lead2, -0.15) };
     if (st.trem) {
@@ -576,7 +577,7 @@ export class StationPlayer {
     this.out.gain.setTargetAtTime(0, t, 0.06);
     for (const s of this.src) { try { s.stop(t + 0.5); } catch { /* already stopped */ } }
     // What is still ringing rings into a closed gate; half a second on, the lot is unplugged.
-    if (typeof window !== 'undefined') window.setTimeout(() => this.out.disconnect(), 700);
+    if (typeof window !== 'undefined') window.setTimeout(() => { this.out.disconnect(); this.duck.disconnect(); this.send?.disconnect(); }, 700);
   }
 }
 

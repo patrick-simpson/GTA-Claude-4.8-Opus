@@ -286,7 +286,7 @@ export class Menu {
     if (!this.open) return;
     if (e.target instanceof HTMLInputElement && e.target.type === 'text') return;
     if (this.confirmEl.classList.contains('on')) { if (e.code === 'Escape') { this.confirmEl.classList.remove('on'); e.stopImmediatePropagation(); } return; }
-    const d = /^Digit([1-5])$/.exec(e.code);
+    const d = /^Digit([1-7])$/.exec(e.code);
     if (d) { this.setTab(Number(d[1]) - 1); return; }
     if (e.code === 'BracketLeft') { this.setTab(this.tab - 1); return; }
     if (e.code === 'BracketRight') { this.setTab(this.tab + 1); return; }
@@ -499,6 +499,7 @@ export class Menu {
     };
     c.addEventListener('pointerup', up);
     c.addEventListener('pointercancel', up);
+    c.addEventListener('lostpointercapture', up); // a drag whose capture is taken away (UI-BUG-01)
     c.addEventListener('wheel', (e) => { e.preventDefault(); const r = c.getBoundingClientRect(); this.zoom(e.deltaY < 0 ? 1.18 : 1 / 1.18, e.clientX - r.left, e.clientY - r.top); this.drawMap(); }, { passive: false });
   }
 

@@ -84,7 +84,8 @@
   border-bottom: 1px solid rgba(20, 33, 61, 0.25);
   cursor: pointer;
 }
-.pl-row:hover, .pl-row:focus-visible { background: #efe3bf; outline: none; }
+.pl-row:hover, .pl-row:focus-visible { background: #efe3bf; }
+.pl-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .pl-row.on { background: #fbe7a8; }
 .pl-row i { grid-area: dot; align-self: center; width: 0.8em; height: 0.8em; border-radius: 50%; border: 1.5px solid var(--ink); }
 .pl-nm { grid-area: nm; font-weight: 700; line-height: 1.15; }

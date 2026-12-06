@@ -49,13 +49,15 @@ export class Pack {
   }
 
   private async fetch(core: AudioCore): Promise<void> {
-    const ext = webmOpus() ? 'webm' : 'mp3', base = 'audio/voice/' + this.name;
-    const [ix, raw] = await Promise.all([
-      fetch(base + '.json').then((r) => { if (!r.ok) throw new Error('index ' + r.status); return r.json() as Promise<{ clips: [string, number, number, string, string?][] }>; }),
-      fetch(base + '.' + ext).then((r) => { if (!r.ok) throw new Error(ext + ' ' + r.status); return r.arrayBuffer(); }),
-    ]);
+    const base = 'audio/voice/' + this.name;
+    const ix = await fetch(base + '.json').then((r) => { if (!r.ok) throw new Error('index ' + r.status); return r.json() as Promise<{ clips: [string, number, number, string, string?][] }>; });
+    // A browser that says it plays webm-opus but cannot decode this file gets the mp3 (both ship; audit AUD-BUG-03).
+    const grab = async (ext: string): Promise<AudioBuffer> => {
+      const raw = await fetch(base + '.' + ext).then((r) => { if (!r.ok) throw new Error(ext + ' ' + r.status); return r.arrayBuffer(); });
+      try { return await new OfflineAudioContext(1, 1, 22050).decodeAudioData(raw.slice(0)); } catch { return await core.ctx.decodeAudioData(raw); }
+    };
     let buf: AudioBuffer;
-    try { buf = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(raw.slice(0)); } catch { buf = await core.ctx.decodeAudioData(raw); }
+    if (webmOpus()) { try { buf = await grab('webm'); } catch { buf = await grab('mp3'); } } else buf = await grab('mp3');
     for (const [id, t, d, kind, g] of ix.clips) {
       const c: Clip = { id, t, d, kind, g: g ?? '' };
       this.clips.push(c);
@@ -395,6 +397,7 @@ export class Voices {
     const pool = pk.get(cat).filter((k) => k.g === want && !this.recent.includes(k.id));
     if (!pool.length) return false;
     const clip = pool[Math.floor(Math.random() * pool.length)];
+    if (!(c.gainAt(x, 1.6, z, 6, 70) >= 0.004)) return false; // out of earshot: do not spend a voice slot on it (AUD-BUG-09)
     if (!c.claim('bark', 2, clip.d)) return false;
     const sp = c.place(x, 1.6, z, { bus: 'sfx', ref: 6, max: 70, wet: 0.3 });
     if (!sp) return false;
@@ -442,8 +445,9 @@ export class Voices {
     const pool = pk.get(kind).filter((k) => !this.recent.includes(k.id));
     if (!pool.length) return false;
     const clip = pool[Math.floor(Math.random() * pool.length)];
-    if (!c.claim('megaphone', 1, clip.d + 0.3)) return false;
     const mega = kind !== 'chat';
+    if (!(c.gainAt(v.x, v.y + 1.4, v.z, mega ? 16 : 9, mega ? 170 : 70) >= 0.004)) return false;
+    if (!c.claim('megaphone', 1, clip.d + 0.3)) return false;
     const sp = c.place(v.x, v.y + 1.4, v.z, { bus: 'sfx', ref: mega ? 16 : 9, max: mega ? 170 : 70, wet: mega ? 0.4 : 0.15 });
     if (!sp) return false;
     this.recent.push(clip.id); if (this.recent.length > 6) this.recent.shift();

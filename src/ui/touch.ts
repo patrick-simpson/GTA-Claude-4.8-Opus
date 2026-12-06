@@ -186,6 +186,9 @@ export class TouchUI {
   private ox = 0; private oy = 0;
   private px = 0; private py = 0;
   private radius = 50;
+  /** The stick base's width, read once (an offsetWidth read forces layout; it only changes when the window does; UI-PERF-02). */
+  private stickPx = 0;
+  private stickW(): number { return this.stickPx || (this.stickPx = this.stick.offsetWidth); }
   private sprinting = false;
   private gas = 0; private brake = 0;
 
@@ -271,6 +274,7 @@ export class TouchUI {
     root.addEventListener('contextmenu', (e) => e.preventDefault());
 
     // A finger that is down when the tab loses focus never sends its pointerup.
+    addEventListener('resize', () => { this.stickPx = 0; });
     addEventListener('blur', () => this.releaseAll());
     document.addEventListener('visibilitychange', () => this.releaseAll());
 
@@ -408,7 +412,8 @@ export class TouchUI {
     r.classList.add('edit', 'armed');
     r.classList.toggle('drive', this.editDrive);
     r.classList.toggle('foot', !this.editDrive);
-    (this.bar.querySelector('[data-e="view"]') as HTMLElement).textContent = this.editDrive ? 'On foot' : 'In a car';
+    const vb = this.bar.querySelector('[data-e="view"]') as HTMLElement, vt = this.editDrive ? 'On foot' : 'In a car';
+    if (vb.textContent !== vt) vb.textContent = vt;   // runs every frame in layout-edit mode: touch the DOM only on a change
   }
   private editBar(b: HTMLElement): void {
     const what = b.dataset.e;
@@ -713,7 +718,7 @@ export class TouchUI {
       // A thumb on the stick steers instead; lift it and the tilt takes the wheel back.
       if (this.stickId < 0) {
         g.input.setTouchMove(this.tiltOut, 0);
-        this.knob.style.transform = `translate(${(this.tiltOut * this.stick.offsetWidth * 0.32).toFixed(1)}px,0)`;
+        this.knob.style.transform = `translate(${(this.tiltOut * this.stickW() * 0.32).toFixed(1)}px,0)`;
       }
       this.stick.classList.add('tilting');
     } else if (this.stick.classList.contains('tilting')) {
