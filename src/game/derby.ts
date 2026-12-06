@@ -420,6 +420,9 @@ export class Derby {
     if (this.inRound) for (const e of this.ents.values()) if (!e.ai && e.id !== this.me) { e.left = true; this.setOut(e, true, this.clk); }
   }
 
+  /** A new game: whatever this player has going stops, nothing is sent. */
+  abort(): void { this.invites.clear(); if (this.phase !== 'idle') this.end(); }
+
   announce(): void { this.sendCall(); this.statSent.at = 0; this.statSent.hp = -1; }
 
   // ── Hits ───────────────────────────────────────────────────────────────────

@@ -134,6 +134,8 @@ export class CasinoFloor {
   private head: HTMLDivElement;
   private standAt: { x: number; z: number; h: number } | null = null;
   private pushed = false;
+  /** True while leave() is closing the game: a play reported then does not celebrate over a panel that is going away. */
+  private closing = false;
   private cashShown = NaN;
   private leaveShown = '';
 
@@ -246,7 +248,9 @@ export class CasinoFloor {
   leave(): void {
     const s = this.seat;
     if (!s) return;
+    this.closing = true;
     try { this.current?.close(); } catch (e) { console.warn('casino game failed to close', e); }
+    this.closing = false;
     this.current = null; this.seat = null;
     this.body.innerHTML = '';
     this.body.parentElement?.querySelectorAll('.cg-cele').forEach((e) => e.remove());
@@ -261,7 +265,7 @@ export class CasinoFloor {
     per.y = CS.FLOOR;
     g.cam.yaw = s.h; g.cam.snap();
     g.input.setEnabled(true);
-    if (this.pushed) { this.pushed = false; try { history.back(); } catch { /* fine */ } }
+    if (this.pushed) { this.pushed = false; try { if (history.state?.casino === s.id) history.back(); } catch { /* fine */ } }
     void this.standAt;
   }
 
@@ -276,7 +280,7 @@ export class CasinoFloor {
         if (!Number.isFinite(d)) return false;
         if (d < 0 && g.player.money < -d) return false;
         g.player.money += d; save.credit(d);
-        if (d > 0) { this.stats.paid += d; save.data.stats.earned += d; } else this.stats.taken -= d;
+        if (d > 0) this.stats.paid += d; else this.stats.taken -= d;
         void why;
         this.drawHead();
         return true;
@@ -285,12 +289,14 @@ export class CasinoFloor {
         let name = 'You';
         try { name = nameText(myName()); } catch { /* no name yet */ }
         const play: CasinoPlay = { name, kind: s.kind, title: s.title, seat: s.id, net: Math.round(net), note, at: Date.now() };
+        // Only a round's profit counts as earned (a stake coming back is not income: betting.ts does the same).
+        if (play.net > 0) save.data.stats.earned += play.net;
         this.plays.unshift(play); if (this.plays.length > 50) this.plays.length = 50;
         this.stats.plays++;
         for (const f of this.listeners) { try { f(play); } catch (e) { console.warn(e); } }
         // The shared win moment: a gold flash and the amount counting up (not when she is already standing up).
         const card = this.body.parentElement;
-        if (play.net > 0 && card && this.seat && this.back.classList.contains('on')) celebrate(card, play.net, play.net >= 200 || /big win|natural|royal/i.test(note));
+        if (play.net > 0 && card && this.seat && !this.closing && this.back.classList.contains('on')) celebrate(card, play.net, play.net >= 200 || /big win|natural|royal/i.test(note));
       },
       leave: () => this.leave(),
       rng: () => { if (typeof crypto !== 'undefined' && crypto.getRandomValues) { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; } return Math.random(); },

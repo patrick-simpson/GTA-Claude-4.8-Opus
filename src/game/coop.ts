@@ -321,6 +321,9 @@ export class Coop {
     else if (this.running) this.finish(HOW.Aside, 2, 0);
   }
 
+  /** A new game: whatever this player has going stops, nothing is sent. */
+  abort(): void { this.invites.clear(); if (this.phase !== 'idle') this.end(); }
+
   announce(): void { this.sendCall(); }
 
   // ── Per frame ──────────────────────────────────────────────────────────────

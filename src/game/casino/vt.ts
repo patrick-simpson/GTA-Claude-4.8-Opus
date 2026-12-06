@@ -247,6 +247,7 @@ export class Vt {
         const m = ps[0] || 0, i = this.y * C + this.x;
         if (m === 0) this.blank(i, C * R);
         else if (m === 1) this.blank(0, i + 1);
+        else if (m === 3) { /* erase saved lines: there is no scrollback here, the screen stays */ }
         else { this.blank(0, C * R); if (m === 2) { this.x = 0; this.y = 0; } } // ANSI.SYS homes on 2J; BBSes count on it
         break;
       }

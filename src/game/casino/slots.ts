@@ -273,10 +273,9 @@ class Slots implements CasinoGame {
   private buildPayTable(): void {
     const m = this.m, box = this.q('ptable');
     const rows = Object.keys(m.pay).filter((k) => m.pay[k].some((p) => p > 0)).sort((a, b) => Math.max(...m.pay[b]) - Math.max(...m.pay[a]));
-    const cols = m.reels === 3 ? [1, 2, 3] : [2, 3, 4, 5].slice(m.pay[rows[0]][1] > 0 ? 0 : 0);
-    const head = (m.reels === 3 ? [1, 2, 3] : [3, 4, 5]);
+    // A machine that pays for two of a kind (Lobster Haul's lobsters) shows that column too.
+    const head = m.reels === 3 ? [1, 2, 3] : rows.some((k) => m.pay[k][1] > 0) ? [2, 3, 4, 5] : [3, 4, 5];
     let h = `<h3>${esc(m.title)} &middot; pay table</h3><div style="opacity:.8;font-size:.85em">Pays are multiples of your bet per line, left to right on a payline.${m.wild ? ` ${esc(m.glyph[m.wild])} is wild and stands in for any symbol.` : ''}${m.scatter ? ` ${esc(m.glyph[m.scatter.sym])} scatters pay anywhere: 3 = ${m.scatter.pay[3]}x, 4 = ${m.scatter.pay[4]}x, 5 = ${m.scatter.pay[5]}x your TOTAL bet, and ${m.scatter.spins[3]}/${m.scatter.spins[4]}/${m.scatter.spins[5]} free spins${m.scatter.mult > 1 ? ` with wins x${m.scatter.mult}` : ''}.` : ''}</div>`;
-    void cols;
     h += `<table><tr><td></td>${head.map((n) => `<td>${n}</td>`).join('')}</tr>`;
     for (const k of rows) {
       const p = m.pay[k];

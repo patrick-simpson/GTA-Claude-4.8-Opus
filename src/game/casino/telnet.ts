@@ -274,12 +274,17 @@ ATDT BROSIL.IO</pre>
         if (special.includes(e.key) || e.ctrlKey) { e.preventDefault(); const s = keyBytes(e); if (s !== null) this.type(s); }
       });
       inp.addEventListener('keyup', (e) => e.stopPropagation());
-      inp.addEventListener('input', () => {
+      // A phone keyboard's composition (predictive text, IME) must finish before the box is reset, or it breaks.
+      let composing = false;
+      const flush = (): void => {
         const v = inp.value;
         if (v.length === 0) this.type('\b');
         else if (v.length > 1) this.type(v.slice(1).replace(/\n/g, '\r\n'));
         inp.value = ' ';
-      });
+      };
+      inp.addEventListener('compositionstart', () => { composing = true; });
+      inp.addEventListener('compositionend', () => { composing = false; flush(); });
+      inp.addEventListener('input', () => { if (!composing) flush(); });
     }
     p.querySelector('.tn-bar')?.addEventListener('pointerdown', (e) => {
       const b = (e.target as HTMLElement).closest('[data-k]') as HTMLElement | null;

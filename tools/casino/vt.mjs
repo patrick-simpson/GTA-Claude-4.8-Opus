@@ -188,6 +188,11 @@ const bytes = (...a) => new Uint8Array(a.flat().map((x) => (typeof x === 'string
   ok([...t.encode('Hi\r\n')].join(' ') === '72 105 13 10', 'text going out');
 }
 
+{
+  const v = vt('keep');
+  v.write(E + '[3J');
+  ok(v.line(0) === 'keep', 'ESC[3J (erase saved lines) leaves the screen alone');
+}
 // ---- bad UTF-8 never throws (audit GAME-SEC-01/03) ----
 {
   const v = vt('', 20, 3);

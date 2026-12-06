@@ -255,6 +255,12 @@ export class ThingsToDo {
     this.snow.offline();
     this.semester.drop('New game.');
     this.heist.abandon('New game.');
+    // Everything else that holds the screen or the busy flag: a new game mid-race, derby, casino hand or tour must not
+    // keep running over the wiped save (the network-facing ones already have offline(); abort() is the local stop).
+    this.racing.abort(); this.derby.abort(); this.pursuit.abort(); this.coop.abort(); this.events.abort();
+    this.casino.leave(); this.nightlife.leave(); this.civic.leave();
+    this.fishing.stop(); this.autopilot.cancel(); this.tutorial.end();
+    this.convoy.offline(); this.stores.offline(); this.betting.offline();
     this.busy = null;
     save.hold = false;
     this.waypoint = null;
