@@ -13,3 +13,6 @@ shots/
 __pycache__/
 *.pyc
 scratch/
+
+# agent worktrees
+/.claude/
