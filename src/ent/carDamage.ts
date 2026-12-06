@@ -641,7 +641,9 @@ export class LooseParts {
         if (p.kick > 0) p.kick -= dt;
         if (p.hang > 0) {
           p.hangT += dt; p.hang -= dt;
-          if (p.hang <= 0) this.release(p, rand); else { this.pose(p); continue; }
+          // (A car taken away or sunk under it lets go at once, or the panel hangs on the air where it was.)
+          const gone = (p.car as { removed?: boolean; sunk?: boolean } | null);
+          if (p.hang <= 0 || gone?.removed || gone?.sunk) this.release(p, rand); else { this.pose(p); continue; }
         }
         if (p.t > LIFE) { p.live = false; pl.alive--; pl.hide(p); continue; }
         const fading = p.t > LIFE - FADE;

@@ -80,6 +80,8 @@ const TIRED = 0.25;
 const CAR_BREATH = 8;
 /** The drowned sequence: seconds of limp float and fade, when she is put ashore, when control returns, when the veil is gone. */
 const WASH_FADE = 1.7, WASH_PUT = 2.7, WASH_FREE = 3.3;
+/** Frames of the car's velocity driverThrow keeps (0.7 s of them at up to 180 fps). */
+const HIST_N = 128;
 /** Kid-friendly mode: seconds of treading in deep water before the lifeguard's whistle. */
 const KID_TREAD = 5;
 /** A drowned swimmer's bill for being fished out, as a share of her cash (the hospital's is 10%). */
@@ -174,6 +176,8 @@ export class Player implements PlayerApi {
   private p = { x: 0, z: 0 };
   private door = { x: 0, z: 0 };
   private qx = 0; private qy = 0; private qz = 0; private qTop = 0;
+  /** boxEdge's answer: the highest box top in reach, and the nearest point of that box. */
+  private qLedge = -Infinity; private qLx = 0; private qLz = 0;
 
   /** The runabout and the jet ski at the Pelican Pier dock (ent/boat.ts). Moved here, at the top of update(), so she is drawn on the boat where it is this frame. */
   readonly boats: Boats;
@@ -460,10 +464,11 @@ export class Player implements PlayerApi {
     if (this.safeT > 0) this.safeT -= dt;
     if (this.nagT > 0) this.nagT -= dt;
     // Squeezed against a wall the camera ends up inside her head; it says so, and she steps out of the picture.
-    if (this.mode !== 'drive') this.person.visible = !this.game.cam.tooClose;
+    // (Not while a ragdoll has her: a hidden body is one the ragdoll drops on the spot, mid-flight.)
+    if (this.mode !== 'drive') this.person.visible = !this.game.cam.tooClose || this.ragdolled;
 
     if (this.mode === 'drive' && this.car) this.driverThrow(this.car);
-    else { this.throwAt = -1; this.hist.length = 0; }
+    else { this.throwAt = -1; this.histN = 0; }
 
     switch (this.mode) {
       case 'foot': if (this.atTable) { this.vx = this.vy = this.vz = 0; this.grounded = true; this.airT = 0; } else this.onFoot(dt); break;
@@ -481,7 +486,9 @@ export class Player implements PlayerApi {
 
   /** When a hard crash was heard (game.time), or -1; and the car's recent velocities, to know its speed before the hit. */
   private throwAt = -1;
-  private readonly hist: [number, number, number][] = [];
+  /** The car's velocity over the last 0.7 s: a ring of (time, vx, vz), written every frame without making garbage. */
+  private readonly hist = new Float64Array(3 * HIST_N);
+  private histAt = 0; private histN = 0;
   /** For the tests: the last driver throw ({ before, car } velocities). */
   lastDriverThrow: { before: number[]; car: number[] } | null = null;
 
@@ -489,20 +496,26 @@ export class Player implements PlayerApi {
   private driverThrow(v: Vehicle): void {
     const now = this.game.time;
     if (this.throwAt < 0) {
-      this.hist.push([now, v.vx, v.vz]);
-      while (this.hist.length && now - this.hist[0][0] > 0.7) this.hist.shift();
+      const h = this.hist, o = this.histAt * 3;
+      h[o] = now; h[o + 1] = v.vx; h[o + 2] = v.vz;
+      this.histAt = (this.histAt + 1) % HIST_N; this.histN = Math.min(this.histN + 1, HIST_N);
       return;
     }
     if (now - this.throwAt < 0.03 && !(v.wreck)) return;
     // The fastest it went lately, if the hit slowed it; else (shoved) the velocity furthest from its speed now.
     let top = 0, far = 0, bx = v.vx, bz = v.vz, tx = bx, tz = bz, fx = bx, fz = bz;
-    for (const [, hx, hz] of this.hist) {
+    // (0.7 s back from the newest sample: the frames since the hit are not in it.)
+    const newest = this.hist[((this.histAt - 1 + HIST_N) % HIST_N) * 3];
+    for (let i = 0; i < this.histN; i++) {
+      const o = ((this.histAt - 1 - i + HIST_N) % HIST_N) * 3;
+      if (newest - this.hist[o] > 0.7) break;
+      const hx = this.hist[o + 1], hz = this.hist[o + 2];
       const sp = hx * hx + hz * hz, d = (hx - v.vx) ** 2 + (hz - v.vz) ** 2;
       if (sp > top) { top = sp; tx = hx; tz = hz; }
       if (d > far) { far = d; fx = hx; fz = hz; }
     }
     if (Math.hypot(v.vx, v.vz) < Math.sqrt(top) * 0.8) { bx = tx; bz = tz; } else { bx = fx; bz = fz; }
-    this.throwAt = -1; this.hist.length = 0;
+    this.throwAt = -1; this.histN = 0;
     this.lastDriverThrow = { before: [+bx.toFixed(1), +bz.toFixed(1)], car: [+v.vx.toFixed(1), +v.vz.toFixed(1)] };
     this.damage(6);
     this.eject(v, bx, bz);
@@ -636,6 +649,13 @@ export class Player implements PlayerApi {
       else { p.x = ox; p.z = oz; gy = this.support(ox, oz, per.y); }
       hit = true;
     }
+    // A swimmer pushed off a box (the floating dock, a quay's edge) never stands over it, so the probe above cannot
+    // see it as a ledge: look for a top just out of the water in arm's reach instead.
+    if (this.swimming && hit && !this.ledge) {
+      this.qx = p.x; this.qz = p.z; this.qy = per.y; this.qTop = waterLevelAt(p.x, p.z) + 1.5; this.qLedge = -Infinity;
+      g.col.forBoxes(p.x, p.z, RADIUS + 0.25, this.boxEdge);
+      if (this.qLedge > -Infinity) { this.ledge = true; this.ledgeX = this.qLx; this.ledgeY = this.qLedge; this.ledgeZ = this.qLz; }
+    }
     if (hit && dt > 0) {
       // Report the speed she actually made, so she does not run on the spot against a wall.
       const ax = (p.x - ox) / dt, az = (p.z - oz) / dt;
@@ -691,6 +711,13 @@ export class Player implements PlayerApi {
   private boxTop = (b: Box): void => {
     if (this.qx > b.x0 && this.qx < b.x1 && this.qz > b.z0 && this.qz < b.z1
       && b.y1 <= this.qy + STEP_UP && b.y1 > this.qTop) this.qTop = b.y1;
+  };
+
+  private boxEdge = (b: Box): void => {
+    if (b.y1 <= this.qy || b.y1 >= this.qTop || b.y1 <= this.qLedge) return;
+    const cx = clamp(this.qx, b.x0, b.x1), cz = clamp(this.qz, b.z0, b.z1), r = RADIUS + 0.25;
+    if ((cx - this.qx) ** 2 + (cz - this.qz) ** 2 > r * r) return;
+    this.qLedge = b.y1; this.qLx = cx; this.qLz = cz;
   };
 
   /** Keep her inside the map: a hard stop at the line, and a firm turn for home before it. */
@@ -779,7 +806,8 @@ export class Player implements PlayerApi {
 
   private toDoor(dt: number): void {
     const per = this.person, v = this.goal, d = this.door;
-    if (!v || v.sunk || !this.listed(v)) { this.mode = 'foot'; this.goal = null; return; }
+    // (A car that burns out while she runs to it is not one to get into.)
+    if (!v || v.sunk || v.wreck || !this.listed(v)) { this.mode = 'foot'; this.goal = null; return; }
     this.t += dt;
     // The door is asked for every frame: the car may still be rolling.
     v.doorPos(this.side, d);
@@ -1024,7 +1052,7 @@ export class Player implements PlayerApi {
   private lungs(dt: number): void {
     const per = this.person, g = this.game;
     if (this.mode === 'wash' || this.mode === 'dead') return;
-    const car = this.mode === 'drive' ? this.car : null;
+    const car = this.mode === 'drive' ? this.car : this.mode === 'ride' ? this.rideCar : null;
     if (car && car.sunk && !this.boats.has(car)) {
       if (kid.on) return;
       this.breath = Math.max(0, this.breath - dt / CAR_BREATH);

@@ -32,7 +32,7 @@ import * as THREE from 'three';
 import type { Look, PeopleApi, Person, Pose } from '../core/api';
 import type { Game } from '../core/game';
 import { stage } from '../core/warmup';
-import { RNG, TAU, clamp, clamp01, damp, hash2, lerp, smooth } from '../core/util';
+import { RNG, TAU, clamp, clamp01, damp, hash2, lerp, smooth, wrapAngle } from '../core/util';
 import { flip, sendRange } from '../core/flip';
 import { assets } from '../core/assets';
 import { groundAt } from '../world/plan';
@@ -151,6 +151,15 @@ class Body implements Person {
   phase: number;
   stroke: number;
   gaitSpeed = 0;
+  /**
+   * Which way the body is really going, read from how far it moved each frame (nobody hands the animation a
+   * velocity): where it was, and its ground velocity smoothed. Facing one way and moving another (aiming while
+   * strafing or backing off) turns the hips toward the travel and the chest back to the front (legYaw), and a body
+   * going backwards steps backwards (back), instead of walking forwards on the spot while sliding.
+   */
+  px = 0; pz = 0; mvx = 0; mvz = 0;
+  legYaw = 0;
+  back = false;
   /** Deep enough in the sea that a run is drawn as a wade. */
   wading = false;
   /** Which leg leads a jump (0 left, 1 right): the one the stride had forward. */
@@ -399,6 +408,10 @@ function leg(o: Float32Array, i: number, hipY: number, az: number, ay: number, p
 
 // Water over the knee: nobody runs through that, whatever speed the body is being moved at.
 const WADE_DEPTH = 0.6;
+
+/** How far the hips may turn from the chest toward the way the body is going, radians. */
+const LEG_TURN = 1.05;
+const LEGS_TURN: Partial<Record<Pose, boolean>> = { stand: true, walk: true, run: true, jump: true, fall: true };
 
 function strideLen(v: number, run: boolean): number {
   return run ? 1 + 0.4 * v : Math.max(0.3, 1.14 * Math.sqrt(v));
@@ -1377,6 +1390,28 @@ export class People implements PeopleApi {
     this.shape.updateRanges.length = 0; this.shape.updateRanges.push(this.rangeS); this.shape.needsUpdate = true;
   }
 
+  /** Body.legYaw and Body.back from the way it moved since the last frame. */
+  private heading(b: Body, dt: number): void {
+    const mx = b.x - b.px, mz = b.z - b.pz;
+    b.px = b.x; b.pz = b.z;
+    // (A jump of two meters is a teleport, or a body not drawn for a while: not a velocity.)
+    if (dt > 0 && mx * mx + mz * mz < 4) { b.mvx = damp(b.mvx, mx / dt, 10, dt); b.mvz = damp(b.mvz, mz / dt, 10, dt); }
+    let legs = 0;
+    if (b.shown === 'walk' || b.shown === 'run') {
+      const s = Math.sin(b.h), c = Math.cos(b.h);
+      const fwd = b.mvx * s + b.mvz * c, side = b.mvx * c - b.mvz * s;
+      if (fwd * fwd + side * side > 0.25) {
+        const rel = Math.atan2(side, fwd), a = Math.abs(rel);
+        // Stepping backwards is for a walk; a run that ends up going backwards is a turn, over in a moment. The bands
+        // overlap so a sideways step does not flicker between the two.
+        if (b.back ? a < 1.35 || b.shown === 'run' : a > 1.8 && b.shown === 'walk') b.back = !b.back;
+        legs = clamp(b.back ? wrapAngle(rel - Math.PI) : rel, -LEG_TURN, LEG_TURN);
+      }
+    } else b.back = false;
+    b.legYaw = damp(b.legYaw, legs, 8, dt);
+    if (Math.abs(b.legYaw) < 1e-4 && legs === 0) b.legYaw = 0;
+  }
+
   private animate(b: Body, dt: number): void {
     if (b.pose !== b.shown) {
       b.from.set(b.cur);
@@ -1401,9 +1436,11 @@ export class People implements PeopleApi {
       b.wading = wading;
       if (b.shown === 'run') { b.from.set(b.cur); b.blend = 0; b.blendDur = 0.25; }
     }
+    this.heading(b, dt);
     if (b.shown === 'walk' || b.shown === 'run') {
       // Wading keeps its cadence from the real speed, so the short wading stride just slips a little in the water.
-      b.phase += (b.speed / hk * dt) / strideLen(b.gaitSpeed, b.shown === 'run' && !b.wading) * (b.wading ? 0.7 : 1);
+      // Going backwards, the cycle runs backwards: the planted foot then moves forward under the body, with the ground.
+      b.phase += (b.back ? -1 : 1) * (b.speed / hk * dt) / strideLen(b.gaitSpeed, b.shown === 'run' && !b.wading) * (b.wading ? 0.7 : 1);
       b.phase -= Math.floor(b.phase);
     } else if (b.shown === 'swim') {
       // A slow tick even when still, so treading water keeps moving.
@@ -1412,6 +1449,11 @@ export class People implements PeopleApi {
     }
 
     target(b, TGT);
+    if (b.legYaw !== 0 && LEGS_TURN[b.shown]) {
+      // The hips turn toward the travel and the spine undoes it, so the chest (and an aimed arm) still faces the front.
+      TGT[YAW] += b.legYaw;
+      TGT[TWIST] -= b.legYaw;
+    }
     const cur = b.cur;
     if (b.blend < 1) {
       b.blend = Math.min(1, b.blend + dt / b.blendDur);
