@@ -219,6 +219,7 @@ export class Replay {
       if (!game.input.is(e.code, 'replay') || e.repeat || game.state !== 'play') return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (game.cheats.claims(e)) return;
       this.rewatch();
     });
     addEventListener('mousedown', () => { if (this.playing && performance.now() - this.startedAt > 250) { this.stats.skipped++; this.stop(); } }, true);

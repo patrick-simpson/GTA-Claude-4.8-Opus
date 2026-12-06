@@ -65,7 +65,7 @@ export class Photo {
     // the controls) hears it. A slider keeps its own arrow keys.
     const onKey = (e: KeyboardEvent, down: boolean): void => {
       if (!this.open) {
-        if (down && game.input.is(e.code, 'photo') && !e.repeat && game.state === 'play' && !typing(e)) this.enter();
+        if (down && game.input.is(e.code, 'photo') && !e.repeat && game.state === 'play' && !typing(e) && !game.cheats.claims(e)) this.enter();
         return;
       }
       if (typing(e) || (e.target as HTMLElement | null)?.tagName === 'INPUT' && e.code.startsWith('Arrow')) return;

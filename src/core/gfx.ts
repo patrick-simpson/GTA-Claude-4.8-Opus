@@ -74,7 +74,7 @@ class Gfx {
     if (p.fps !== undefined) this.fps = p.fps;
     this.ver++;
     try { localStorage.setItem(KEY, JSON.stringify({ res: this.res, half: this.half, ao: this.ao, aa: this.aa, tune: this.tune, fps: this.fps })); } catch { /* not kept */ }
-    for (const f of this.listeners) f();
+    for (const f of this.listeners) { try { f(); } catch (err) { console.error("quality listener failed", err); } }
   }
 
   /** The governor runs: as set, else as it always did (with Auto only). */

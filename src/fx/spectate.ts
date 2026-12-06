@@ -79,7 +79,7 @@ export class Spectate {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       if (!this.on) {
-        if (game.input.is(e.code, 'spectate') && !e.repeat && game.state === 'play' && !game.photo?.open) { e.preventDefault(); this.quick(); }
+        if (game.input.is(e.code, 'spectate') && !e.repeat && game.state === 'play' && !game.photo?.open && !game.cheats.claims(e)) { e.preventDefault(); this.quick(); }
         return;
       }
       // Watching: every key stops here (nothing else hears it, as in photo mode), except photo mode's own key.

@@ -85,7 +85,8 @@ export class Game {
   spectate!: Spectate;
   hud!: Hud;
   touchUI!: TouchUI;
-  private cheats!: Cheats;
+  /** Typed cheat words; features with their own key listeners ask cheats.claims(e) first. */
+  cheats!: Cheats;
   /** Particles: smoke, sparks, spray. `fx.emitters` is how other systems ask for an effect. */
   fx!: Fx;
   /** Milestone 4: the save, the missions, the jobs and the menu (src/game/). */
@@ -185,9 +186,11 @@ export class Game {
 
   private resize(): void {
     this.renderer.setPixelRatio(this.pixelRatio());
-    this.renderer.setSize(innerWidth, innerHeight, false);
-    this.post?.setSize(innerWidth, innerHeight, this.renderer.getPixelRatio());
-    this.camera.aspect = innerWidth / innerHeight;
+    // A minimised or collapsed window reports 0: never divide by it.
+    const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
+    this.renderer.setSize(w, h, false);
+    this.post?.setSize(w, h, this.renderer.getPixelRatio());
+    this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
 
@@ -305,7 +308,8 @@ export class Game {
   }
   emit<K extends keyof GameEvents>(name: K, data: GameEvents[K]): void {
     const a = this.handlers.get(name);
-    if (a) for (const fn of a) (fn as Handler<K>)(data);
+    // One listener that throws must not starve the ones after it.
+    if (a) for (const fn of a) { try { (fn as Handler<K>)(data); } catch (err) { console.error(`listener for "${name}" failed`, err); } }
   }
 
   // ── State ──────────────────────────────────────────────────────────────────
@@ -345,7 +349,7 @@ export class Game {
     dt = Math.min(dt, 0.05);
     this.dt = dt;
     this.frame++;
-    this.input.poll();
+    this.input.poll(dt);
     if (this.photo?.open) { this.photo.update(dt); this.input.endFrame(); return; }
     // Cheat words get the keys first, so a letter in a word is not also a control (see Cheats.update).
     if (this.state === 'play') this.cheats.update();
@@ -411,7 +415,8 @@ export class Game {
       this.gov.frame(t);
       const dt = Math.max(0.001, (t - this.lastT) / 1000);
       this.lastT = t;
-      this.fps += (1 / dt - this.fps) * 0.05;
+      // Smoothed over about a third of a second whatever the refresh rate; a resume gap (the tab was hidden) is not a frame.
+      if (dt < 0.25) this.fps += (1 / dt - this.fps) * (1 - Math.exp(-dt / 0.35));
       if (!this.frozen) this.tick(dt);
       this.render();
     };
