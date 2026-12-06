@@ -11,7 +11,6 @@ import http from 'node:http';
 import zlib from 'node:zlib';
 import fs from 'node:fs';
 import pathMod from 'node:path';
-const boot = null;
 
 const args = process.argv.slice(2), opt = {};
 for (let i = 0; i < args.length; i++) { const k = args[i].replace(/^--/, ''); opt[k] = args[i + 1] !== undefined && !args[i + 1].startsWith('--') ? args[++i] : true; }
