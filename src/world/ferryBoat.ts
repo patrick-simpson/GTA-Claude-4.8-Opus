@@ -230,6 +230,13 @@ export function buildFerryDocks(game: Game): THREE.Group {
   const col = game.col;
   const PLANK = 0x9a7a55, TIM = 0x6a4f38, TIMD = 0x4f3b2b;
   const flat = (x0: number, z0: number, x1: number, z1: number, y: number, hex: number): void => { b.box((x0 + x1) / 2, y - 0.14, (z0 + z1) / 2, x1 - x0, 0.14, z1 - z0, hex, 0, 7); };
+  /** Edge boards round a deck, from its underside y0 to the deck: the deck's solid reaches down to y0, and from the water
+   *  that face was bare (a wall under the planks with nothing drawn, overhang check). */
+  const fascia = (x0: number, z0: number, x1: number, z1: number, y0: number, y: number): void => {
+    const h = y - 0.14 - y0, my = y0, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+    b.box(mx, my, z0 + 0.05, x1 - x0, h, 0.1, TIMD, 0, 7); b.box(mx, my, z1 - 0.05, x1 - x0, h, 0.1, TIMD, 0, 7);
+    b.box(x0 + 0.05, my, mz, 0.1, h, z1 - z0, TIMD, 0, 7); b.box(x1 - 0.05, my, mz, 0.1, h, z1 - z0, TIMD, 0, 7);
+  };
   const pile = (x: number, z: number, top: number): void => { b.cyl(x, -5, z, 0.2, 0.18, top + 5, TIMD, 6, false); };
   const bollard = (x: number, y: number, z: number): void => { b.cyl(x, y, z, 0.14, 0.12, 0.38, IRON, 8); b.cyl(x, y + 0.38, z, 0.2, 0.2, 0.07, IRON, 8); };
   const bench = (x: number, y: number, z: number, rot: number, len: number): void => {
@@ -261,6 +268,7 @@ export function buildFerryDocks(game: Game): THREE.Group {
     for (const x of [D0.x - 4.5, D0.x + 4.5]) bollard(x, Y, HZ1 - 0.3);
     col.addBox(SX0, SZ0, SX1, SZ1, Y, -0.6);
     col.addBox(HX0, HZ0, HX1, HZ1, Y, -0.6);
+    fascia(SX0, SZ0, SX1, SZ1, -0.6, Y); fascia(HX0, HZ0, HX1, HZ1, -0.6, Y);
     // The shelter: four posts, a roof, a bench under it.
     const sx = 130, sz = 560;
     for (const dx of [-3.4, 3.4]) for (const dz of [-1.3, 1.3]) post(sx + dx, Y, sz + dz, 2.5);
@@ -284,6 +292,7 @@ export function buildFerryDocks(game: Game): THREE.Group {
     for (let z = D1.z - 5; z <= D1.z + 5; z += 2.5) b.box(X1 + 0.1, 0.35, z, 0.2, 0.5, 0.5, 0x1a1a1a, 0, 7);
     for (const z of [D1.z - 4.5, D1.z + 4.5]) bollard(X1 - 0.35, Y, z);
     col.addBox(X0, Z0, X1, Z1, Y, 0.2);
+    fascia(X0, Z0, X1, Z1, 0.2, Y);
     // A rail on the water side, broken at the berth, and the bench.
     for (const [za, zb] of [[Z0, D1.z - 6.5], [D1.z + 6.5, Z1]] as const) {
       for (let z = za; z <= zb + 0.01; z += 2.3) post(X1 - 0.12, Y, z, 0.95);

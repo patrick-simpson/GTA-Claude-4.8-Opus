@@ -22,6 +22,7 @@ import {
   bridgeBuilt, bridgeY, groundAt,
 } from './plan';
 import { MAIN_Y } from './mainland';
+import { ellipseRing } from './obbSlices';
 import { DUCK, DUCK_HOME } from './duckState';
 import type { Box } from './collide';
 
@@ -723,7 +724,14 @@ function buildLighthouse(c: Ctx): { update(dt: number, t: number): void; setNigh
     flat.box(LX + sn * (r + 0.05), y - 0.95, LZ + cs * (r + 0.05), 1.2, 0.16, 0.3, INK, f);
   };
   win(9.5, -Math.PI / 2); win(16.5, 0); win(16.5, Math.PI); win(23.5, -Math.PI / 2); win(23.5, Math.PI / 2);
-  game.col.addBoxC(LX, LZ, 9, 9, GY + 8, 0);
+  // Round, and narrowing as it climbs: discs of boxes (ellipseRing) for the plinth, each painted band of the tower at
+  // its middle radius, the gallery floor and the lantern (its rail is posts and a
+  // rope of steel: open). A 9 m square stood up to 3 m past the tower (overhang check).
+  const disc = (r: number, y1: number, y0: number): void => ellipseRing(LX, LZ, r, r, 0, 0, (x0, z0, x1, z1) => game.col.addBox(x0, z0, x1, z1, y1, y0), 1.5, 0.4);
+  disc(6, Y0, 0);
+  for (let k = 0; k < BANDS; k++) { const y = Y0 + (k * TH) / BANDS; disc(rAt(y + TH / BANDS / 2), y + TH / BANDS, y); }
+  disc(4.5, GY + 0.35, GY);
+  disc(2.5, GY + 6.9, GY + 0.35);
   game.col.addBoxC(LX - 5.7, LZ, 2.6, 2.8, 4, 0);
 
   // The name plate beside the way in.
