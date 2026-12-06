@@ -42,7 +42,7 @@ for (let k = 0; k < picks.length; k++) {
   await t.step(2);
   // Collision boxes within 25 m, projected and drawn on a canvas over the game.
   await page.evaluate(([x, z]) => {
-    const g = window.__game, P = window.__ghostProbe, cam = g.camera, V = cam.position.constructor;
+    const P = window.__ghostProbe, cam = window.__game.game.camera, V = cam.position.constructor;
     cam.updateMatrixWorld(); cam.updateProjectionMatrix?.();
     let cv = document.getElementById('__ov');
     if (!cv) { cv = document.createElement('canvas'); cv.id = '__ov'; cv.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:99999'; document.body.appendChild(cv); }
