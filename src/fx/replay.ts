@@ -219,6 +219,7 @@ export class Replay {
       if (!game.input.is(e.code, 'replay') || e.repeat || game.state !== 'play') return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (game.cheats.claims(e)) return;
       this.rewatch();
     });
     addEventListener('mousedown', () => { if (this.playing && performance.now() - this.startedAt > 250) { this.stats.skipped++; this.stop(); } }, true);
@@ -533,7 +534,7 @@ export class Replay {
   }
 
   private play(dt: number): void {
-    if (dt <= 0) { this.place(); return; }
+    if (dt <= 0) { this.place(0); return; }
     // Skips from a pad: a fresh press.
     const pad = this.padDown();
     if (pad && !this.padWas && performance.now() - this.startedAt > 250) { this.stats.skipped++; this.stop(); return; }
@@ -541,7 +542,7 @@ export class Replay {
     const { i0, i1, a } = this.sample(this.playT);
     const excite = lerp(this.head[i0 * HF + 11], this.head[i1 * HF + 11], a);
     const want = excite > 0.5 ? (this.manual ? 0.4 : 0.28) : (this.manual ? 1 : 0.75);
-    this.rate += (want - this.rate) * Math.min(1, dt * 3);
+    this.rate += (want - this.rate) * (1 - Math.exp(-dt * 3));
     const before = this.playT;
     this.playT += dt * this.rate;
     this.wall += dt; this.shotT += dt;
@@ -553,11 +554,11 @@ export class Replay {
     const r = this.rate.toFixed(2) + '×';
     if (r !== this.shownRate && this.rateEl) { this.shownRate = r; this.rateEl.textContent = r; }
     if (this.capEl && this.wall > 0.5) this.capEl.style.opacity = '1';
-    this.place();
+    this.place(dt);
   }
 
   /** The cinematic camera for this moment. */
-  private place(): void {
+  private place(dt: number): void {
     const g = this.game, cam = g.camera, t = this.playT;
     const { i0, i1, a } = this.sample(t), h = this.head;
     const shot = this.shots[this.shotI];
@@ -585,7 +586,7 @@ export class Replay {
       x = this.fixed.x; y = this.fixed.y; z = this.fixed.z;
     }
     // Smoothed aim; walls pull the lens in toward what it is looking at.
-    if (this.lookSnap) { this.lookS.copy(f); this.lookSnap = false; } else this.lookS.lerp(f, 0.18);
+    if (this.lookSnap) { this.lookS.copy(f); this.lookSnap = false; } else this.lookS.lerp(f, 1 - Math.exp(-dt * 11.9)); // 0.18 a frame at 60 Hz, whatever the refresh rate
     const L = this.lookS;
     _v.set(x - L.x, y - L.y, z - L.z);
     const d = _v.length();

@@ -79,7 +79,7 @@ export class Spectate {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       if (!this.on) {
-        if (game.input.is(e.code, 'spectate') && !e.repeat && game.state === 'play' && !game.photo?.open) { e.preventDefault(); this.quick(); }
+        if (game.input.is(e.code, 'spectate') && !e.repeat && game.state === 'play' && !game.photo?.open && !game.cheats.claims(e)) { e.preventDefault(); this.quick(); }
         return;
       }
       // Watching: every key stops here (nothing else hears it, as in photo mode), except photo mode's own key.
@@ -259,6 +259,9 @@ export class Spectate {
     this.look.set(px + fx * 2.5, pivotY + 0.2, pz + fz * 2.5);
     cam.position.copy(this.cam);
     cam.lookAt(this.look);
+    // The rig ran first: if she is parked in a cab view it left that cab's lens and its interior behind.
+    if (cam.fov !== 60 || cam.near !== 0.4) { cam.fov = 60; cam.near = 0.4; cam.updateProjectionMatrix(); }
+    g.cam.cab.setVisible(false);
   }
 
   /** What they are doing, in words. */

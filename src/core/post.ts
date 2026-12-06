@@ -323,6 +323,9 @@ void main() {
     col *= shown;
   }
   vec3 glow = texture2D(tBloom, vUv).rgb * uBloom;
+  #ifdef PHOTO
+  glow *= uPhotoExp; // the halos follow the exposure, or a dark photo keeps full-bright ones
+  #endif
   col += glow;
   // After dark nothing goes into the tone map brighter than uPeak (after exposure), and it is brought down with
   // its colour intact. The tone map turns anything far over range toward white: a brake lamp at four times

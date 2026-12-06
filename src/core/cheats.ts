@@ -76,6 +76,22 @@ export class Cheats {
     }
   }
 
+  /**
+   * True when this key press is a letter of a cheat word being typed. Features that listen to the window
+   * themselves (photo, spectate, fireworks, replay) ask first, so DOOFUS does not open Photo on its O.
+   * Works whether or not Input has already recorded the key.
+   */
+  claims(e: KeyboardEvent): boolean {
+    const input = this.game.input;
+    const codes = input.typedEvent === e ? input.typed : [...(performance.now() - input.typedAt > 4000 ? [] : input.typed), e.code];
+    let s = '';
+    for (const code of codes) s += code.startsWith('Key') ? code.slice(3) : code.startsWith('Digit') ? code.slice(5) : ' ';
+    for (const c of CHEATS) {
+      for (let n = Math.min(c.word.length, s.length); n >= 2; n--) if (s.endsWith(c.word.slice(0, n))) return true;
+    }
+    return false;
+  }
+
   private swallow(): void {
     for (const a of LETTER_ACTIONS) this.game.input.eat(a);
   }

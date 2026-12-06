@@ -166,8 +166,10 @@ export function watchForUpdates(game: Game): void {
   const check = async (): Promise<void> => {
     if (going || busy) return;
     busy = true;
+    // A request that never answers must not switch the checks off for good.
+    const ctl = new AbortController(), cut = window.setTimeout(() => ctl.abort(), 10000);
     try {
-      const res = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+      const res = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store', signal: ctl.signal });
       if (!res.ok) return;
       const id = String(((await res.json()) as { id?: unknown }).id ?? '');
       if (!id || old.has(id)) { pending = null; return; }
@@ -192,10 +194,10 @@ export function watchForUpdates(game: Game): void {
         u.searchParams.set('v', id);
         location.replace(u.toString());
       }, NOTICE_MS);
-    } catch { /* offline: try again next time */ } finally { busy = false; }
+    } catch { /* offline: try again next time */ } finally { clearTimeout(cut); busy = false; }
   };
 
-  setInterval(() => { void check(); }, POLL_MS);
+  setInterval(() => { if (!document.hidden) void check(); }, POLL_MS);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void check(); });
   const conn = game.net?.conn;
   if (conn) {

@@ -127,6 +127,9 @@ export class Input {
   typed: string[] = [];
   /** How many keys have ever been typed. The list above is capped, so its length stops changing once it is full. */
   typedN = 0;
+  /** When the last key was typed, and the event itself (so a listener can tell whether Input has seen it yet). */
+  typedAt = 0;
+  typedEvent: Event | null = null;
   /** Set by photo mode while it is open: the pad then drives its camera (rawPad) and A snaps, B leaves, Y hides the panel. */
   padModal: 'photo' | null = null;
   /** The pad's sticks, always filled in (left x, left y up, right x, right y down, RB, LB, L3), for modes that read them themselves. */
@@ -161,6 +164,7 @@ export class Input {
     addEventListener('keyup', (e) => this.onKey(e, false));
     addEventListener('blur', () => { this.keys.clear(); this.held.clear(); });
     canvas.addEventListener('mousedown', (e) => {
+      this.mouseUsed();
       this.device = this.touch ? 'touch' : 'key';
       if (this.touch) return;
       if (!this.pointerLocked) { this.lock(); return; }
@@ -172,6 +176,7 @@ export class Input {
       if (e.button === 2) this.held.delete('aim');
     });
     addEventListener('mousemove', (e) => {
+      this.mouseUsed();
       if (!this.pointerLocked) return;
       // Guard against the huge bogus deltas some browsers emit on lock.
       const dx = clamp(e.movementX, -250, 250), dy = clamp(e.movementY, -250, 250);
@@ -184,7 +189,16 @@ export class Input {
       this.pointerLocked = document.pointerLockElement === this.canvas;
       if (!this.pointerLocked) { this.held.delete('fire'); this.held.delete('aim'); }
     });
-    addEventListener('touchstart', () => { this.touch = true; this.device = 'touch'; document.body.classList.add('touch'); }, { passive: true, once: false });
+    addEventListener('touchstart', () => { this.touchAt = performance.now(); this.touch = true; this.device = 'touch'; document.body.classList.add('touch'); }, { passive: true, once: false });
+  }
+
+  private touchAt = 0;
+  /** A real mouse after touch (a 2-in-1 laptop): give the mouse back. Browsers send mouse events after a tap too, so those within a moment of a touch are ignored. */
+  private mouseUsed(): void {
+    if (!this.touch || performance.now() - this.touchAt < 1500) return;
+    if (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) return;
+    this.touch = false; this.device = 'key';
+    document.body.classList.remove('touch');
   }
 
   lock(): void {
@@ -292,7 +306,13 @@ export class Input {
     if ((e as unknown as { __pad?: boolean }).__pad) return;
     if (down) this.device = 'key';
     if (e.repeat) { if (this.lookup.has(e.code) || e.code.startsWith('Arrow')) e.preventDefault(); return; }
-    if (down) { this.typed.push(e.code); this.typedN++; if (this.typed.length > 32) this.typed.shift(); }
+    if (down) {
+      // A half-typed word is dropped after a pause, so a D pressed a minute ago does not make today's O part of DOOFUS.
+      const now = performance.now();
+      if (now - this.typedAt > 4000) this.typed.length = 0;
+      this.typedAt = now; this.typedEvent = e;
+      this.typed.push(e.code); this.typedN++; if (this.typed.length > 32) this.typed.shift();
+    }
     if (down) this.keys.add(e.code); else this.keys.delete(e.code);
     const a = this.lookup.get(e.code);
     if (a) {
@@ -322,7 +342,8 @@ export class Input {
   eat(a: Action): boolean { const h = this.hit(a); this.pressed.delete(a); return h; }
 
   /** Call once per frame before game logic. */
-  poll(): void {
+  poll(dt = 1 / 60): void {
+    const k60 = Math.min(dt, 0.05) * 60; // stick look was tuned per frame at 60 Hz
     let x = 0, y = 0;
     if (this.keyDown('left')) x -= 1;
     if (this.keyDown('right')) x += 1;
@@ -369,8 +390,8 @@ export class Input {
       this.padTrig = rt - lt;
       this.padStickY = -ly;
       y += -ly;
-      this.lookX += rx * 0.045 * this.sensitivity;
-      this.lookY += ry * 0.03 * this.sensitivity * (this.invertY ? -1 : 1);
+      this.lookX += rx * 0.045 * k60 * this.sensitivity;
+      this.lookY += ry * 0.03 * k60 * this.sensitivity * (this.invertY ? -1 : 1);
       const lb = !!b[4];
       if (lb) {
         // Second layer: LB plus a button. LB on its own, let go, is the previous weapon.

@@ -349,6 +349,9 @@ export class Fireworks {
     this.hookFlash();
     addEventListener('keydown', (e) => {
       if (!this.game.input.is(e.code, 'fireworks') || e.repeat || this.game.state !== 'play') return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (this.game.cheats.claims(e)) return;
       this.lightOne();
     });
     // Tests and the lead: window.__game.game is not exposed, so hang the system where a test can reach it.

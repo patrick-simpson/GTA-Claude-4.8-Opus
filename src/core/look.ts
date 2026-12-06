@@ -139,6 +139,7 @@ let bakedAt = -1e9;
 export function loadLut(): void {
   if (!look.grade || moods) return;
   moods = new Float32Array(0);
+  const lock = moods;
   fetch(`${import.meta.env.BASE_URL}lut/grade.png`)
     .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
     .then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }))
@@ -149,6 +150,7 @@ export function loadLut(): void {
       if (!cx || img.width !== N * N || img.height !== N * MOODS) throw new Error('lut size');
       cx.drawImage(img, 0, 0);
       const px = cx.getImageData(0, 0, img.width, img.height).data;
+      img.close();
       // To [mood][b][g][r][rgb], as floats for the blend.
       const m = new Float32Array(MOODS * N * N * N * 3);
       for (let k = 0; k < MOODS; k++) for (let g = 0; g < N; g++) for (let b = 0; b < N; b++) for (let r = 0; r < N; r++) {
@@ -159,7 +161,7 @@ export function loadLut(): void {
       baked.fill(-1);
       lutOn.value = 1;
     })
-    .catch((e) => console.warn('look: no colour cube', e));
+    .catch((e) => { console.warn('look: no colour cube', e); if (moods === lock) moods = null; }); // a later ask tries again
 }
 
 /**

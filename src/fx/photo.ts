@@ -65,7 +65,7 @@ export class Photo {
     // the controls) hears it. A slider keeps its own arrow keys.
     const onKey = (e: KeyboardEvent, down: boolean): void => {
       if (!this.open) {
-        if (down && game.input.is(e.code, 'photo') && !e.repeat && game.state === 'play' && !typing(e)) this.enter();
+        if (down && game.input.is(e.code, 'photo') && !e.repeat && game.state === 'play' && !typing(e) && !game.cheats.claims(e)) this.enter();
         return;
       }
       if (typing(e) || (e.target as HTMLElement | null)?.tagName === 'INPUT' && e.code.startsWith('Arrow')) return;
@@ -167,7 +167,9 @@ export class Photo {
     if (!blocked(p.x + dx, p.y, p.z)) p.x += dx;
     if (!blocked(p.x, p.y, p.z + dz)) p.z += dz;
     if (!blocked(p.x, p.y + dy, p.z)) p.y += dy;
-    const px = g.player.x, py = g.player.y + 1, pz = g.player.z;
+    // Within reach of her, or of where the lens was when Photo was opened while watching someone else.
+    const o = g.spectate?.on && this.saved ? this.saved.pos : null;
+    const px = o ? o.x : g.player.x, py = o ? o.y : g.player.y + 1, pz = o ? o.z : g.player.z;
     this.v.set(p.x - px, p.y - py, p.z - pz);
     const d = this.v.length();
     if (d > RADIUS) { this.v.multiplyScalar(RADIUS / d); p.set(px + this.v.x, py + this.v.y, pz + this.v.z); }
