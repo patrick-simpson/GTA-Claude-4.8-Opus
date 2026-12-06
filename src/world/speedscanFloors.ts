@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import type { Game } from '../core/game';
 import type { Person } from '../core/api';
 import { loadOfficeKit, placeKit, dressing } from './officeKit';
+import { prime } from '../core/warmup';
 
 export const FLOOR_H = 3.4;
 export interface FloorDef { id: string; y: number; label: string; name: string; fp: number[] }
@@ -170,10 +171,14 @@ export class SpeedScanFloors {
     const near = Math.abs(lx) < 48 && lz > -45 && lz < 75;
     if (near && !this.kitAsked && new URLSearchParams(location.search).get('kit') !== '0') { this.kitAsked = true; void loadOfficeKit().then((k) => { this.kit = k; }); }
     if (this.kit) for (const f of FLOORS) { const b = this.built.get(f.id); if (b && !b.dressed) this.dress(f, b); }
+    let made = false;
     FLOORS.forEach((f, i) => {
       const inRange = near && ly > f.y - 1.5 && ly < f.y + FLOOR_H + 1;
       const g = this.groups.get(f.id)!;
-      if (inRange) { at = i; if (!this.built.has(f.id)) this.build(f); }
+      if (inRange) { at = i; if (!this.built.has(f.id)) { this.build(f); made = true; } }
+      // The lift is on its way (within 20 m): build it now, hidden, one floor a frame, and draw its programs once out of
+      // sight, so the doors do not open on a stall (audit WLD2-PERF-02).
+      else if (!made && near && Math.abs(ly - f.y) < 20 && !this.built.has(f.id)) { this.build(f); prime(g); made = true; }
       g.visible = inRange;
       const b = this.built.get(f.id);
       if (b) { b.on = inRange; for (const p of b.people) p.visible = inRange; if (inRange && b.anim) b.anim(this.t); }

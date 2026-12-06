@@ -179,7 +179,8 @@ export class StuntRide {
       const g = groundAt(c.x, c.z);
       c.y = c.yF = c.yR = c.gF = c.gR = g;
       c.vyF = c.vyR = c.vy = 0;
-      _v.set(r.fwd.x, 0, r.fwd.z).normalize();
+      // Off the loop: straight down the exit lane (along x). The helix's sideways drift sent cars off 7.8 degrees askew.
+      if (r.kind === 'loop') _v.set(Math.sign(r.fwd.x) || 1, 0, 0); else _v.set(r.fwd.x, 0, r.fwd.z).normalize();
       c.vx = _v.x * v; c.vz = _v.z * v;
       if (!back) c.h = Math.atan2(_v.x, _v.z);
       c.onF = c.onR = c.onGround = true; c.airTime = 0;
