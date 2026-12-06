@@ -19,6 +19,8 @@ export class FileBackend implements SaveBackend {
   private readonly rows = new Map<string, FileRow>();
   private readonly byDevice = new Map<string, string>();
   private readonly codes = new Map<string, CodeRow>();
+  /** Rate limits and day counts: in memory (the home restarts rarely, and a restart only ever lets a few more through). */
+  private readonly counters = new Map<string, { n: number; exp: number }>();
 
   constructor(stateDir: string) {
     this.dir = join(stateDir, 'saves');
@@ -96,5 +98,8 @@ export class FileBackend implements SaveBackend {
     return c;
   }
   purgeCodes(now: number): void { for (const [k, c] of this.codes) if (c.exp < now) this.codes.delete(k); }
+  counterGet(key: string): { n: number; exp: number } | null { return this.counters.get(key) ?? null; }
+  counterSet(key: string, n: number, exp: number): void { this.counters.set(key, { n, exp }); }
+  purgeCounters(now: number): void { for (const [k, c] of this.counters) if (c.exp < now) this.counters.delete(k); }
   countSaves(): number { return this.rows.size; }
 }

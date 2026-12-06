@@ -135,7 +135,12 @@ function start(): void {
   log(`browser started: ${GAME_URL} as the town's host`);
 }
 
+let restarting = false;
 function restart(why: string): void {
+  // One restart at a time: a second call before start() runs would launch two browsers.
+  if (restarting) return;
+  restarting = true;
+  setTimeout(() => { restarting = false; }, 2500).unref();
   log(`restarting the browser: ${why}`);
   const c = browser;
   browser = null;

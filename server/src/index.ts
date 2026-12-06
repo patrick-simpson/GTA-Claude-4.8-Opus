@@ -76,7 +76,23 @@ async function registerMain(request: Request, env: Env, now: number): Promise<Re
   const key = env.TEST_MAIN_KEY ?? MAIN_PUBLIC_KEY;
   if (!isRealKey(key)) return plain(403, 'no main key is set: registrations are off\n');
   if (Number(request.headers.get('content-length')) > MAIN_BODY_MAX) return plain(413, 'too big\n');
-  const reg = parseRegistration((await request.text()).slice(0, MAIN_BODY_MAX + 1));
+  // Read at most MAIN_BODY_MAX + 1 bytes, whatever the header said (or did not).
+  let body = '';
+  const reader = request.body?.getReader();
+  if (reader) {
+    const dec = new TextDecoder();
+    let got = 0;
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        got += value.byteLength;
+        if (got > MAIN_BODY_MAX) { void reader.cancel(); return plain(413, 'too big\n'); }
+        body += dec.decode(value, { stream: true });
+      }
+    } catch { return plain(400, 'not a registration\n'); }
+  }
+  const reg = parseRegistration(body);
   if (!reg) return plain(400, 'not a registration\n');
   if (Math.abs(now - reg.t) > MAIN_STALE_MS) return plain(401, 'stale\n');
   if (!(await verifyRegistration(key, reg))) return plain(401, 'bad signature\n');

@@ -32,6 +32,7 @@ const HTTP = `http://127.0.0.1:${PORT}`;
 const WS = `ws://127.0.0.1:${PORT}`;
 const GOOD_ORIGIN = 'http://localhost:5173';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const WIN = process.platform === 'win32';
 
 // ---- the local Worker ----
 
@@ -44,16 +45,18 @@ async function startServer(testBudget = null, vars = {}) {
   persistDir ??= mkdtempSync(pathJoin(tmpdir(), 'port-calamity-city-'));
   child = HOME ? spawn(process.execPath, ['--disable-warning=ExperimentalWarning', pathJoin(serverDir, 'home', 'main.ts')],
     { cwd: serverDir, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PC_PORT: String(PORT), PC_STATE: persistDir, PC_RELEASE: 'test-1', ...vars } }) : spawn(
-    pathJoin(serverDir, 'node_modules', '.bin', 'wrangler'),
+    pathJoin(serverDir, 'node_modules', '.bin', WIN ? 'wrangler.cmd' : 'wrangler'),
     ['dev', '--port', String(PORT), '--ip', '127.0.0.1', '--persist-to', persistDir, '--show-interactive-dev-session=false',
       // The ONLY way to change the limits: a var given to the local `wrangler dev`. A deployed service has none.
       ...(testBudget ? ['--var', `TEST_BUDGET:${JSON.stringify(testBudget)}`] : []),
-      ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])],
-    { cwd: serverDir, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1' } },
+      ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])]
+      // (cmd.exe on Windows: an argument holding quotes or spaces must be quoted again.)
+      .map((x) => (WIN && /[\s"]/.test(x) ? '"' + x.replace(/"/g, '\\"') + '"' : x)),
+    { cwd: serverDir, detached: !WIN, shell: WIN, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1' } },
   );
   child.stdout.on('data', (d) => (serverLog += d));
   child.stderr.on('data', (d) => (serverLog += d));
-  const until = Date.now() + 60000;
+  const until = Date.now() + (WIN ? 180000 : 60000);
   while (Date.now() < until) {
     if (child.exitCode !== null) break;
     try {
@@ -70,12 +73,15 @@ async function stopServer(keepStorage = false) {
   child = null;
   if (c && c.exitCode === null) {
     try {
-      process.kill(-c.pid, 'SIGTERM');
+      // (Windows has no process groups or SIGTERM: taskkill takes the whole tree.)
+      if (WIN) spawn('taskkill', ['/pid', String(c.pid), '/T', '/F'], { stdio: 'ignore' });
+      else process.kill(-c.pid, 'SIGTERM');
     } catch { /* gone */ }
     for (let i = 0; i < 50 && c.exitCode === null; i++) await sleep(100);
   }
   if (keepStorage) return;
-  if (persistDir) rmSync(persistDir, { recursive: true, force: true });
+  // (Windows holds the folder a moment after the process is killed: retry.)
+  if (persistDir) { try { rmSync(persistDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 300 }); } catch (e) { if (!WIN) throw e; } }
   persistDir = null;
 }
 
@@ -306,6 +312,15 @@ async function runChecks() {
   await reject('text that is not a known message', P.Close.BadMessage, (x) => x.send('hello everyone'));
   await reject('an unknown frame kind', P.Close.BadMessage, (x) => x.send(new Uint8Array([99, 0, 1])));
   await reject('a flood of messages', P.Close.TooFast, (x) => { for (let i = 0; i < P.RATE_BURST * 3; i++) x.send(P.KEEPALIVE_FRAME); });
+  // A bundle is charged before anything is relayed: 1200 tiny parts cost 300 tokens, more than a host's 240 (a guest has 80), so it is refused whole.
+  for (const p of [a, b, c]) p.clear();
+  await reject('a bundle costing more than the sender has', P.Close.TooFast, (x) => {
+    const parts = 1200, f = new Uint8Array(2 + parts * 5);
+    f[0] = P.Frame.Bundle;
+    for (let i = 0; i < parts; i++) { const o = 2 + i * 5; f[o] = 3; f[o + 1] = 0; f[o + 2] = P.Frame.State; f[o + 3] = 0; f[o + 4] = 0; }
+    x.send(f);
+  });
+  check('and none of its parts was relayed', (await a.takeBin(P.Frame.State, 300)) === null);
   for (const p of [a, b, c]) p.clear();
   a.send(stateFrame(1));
   check('the city still works after the rejections', !!(await b.takeBin(P.Frame.State)));
@@ -568,10 +583,12 @@ async function runMainChecks(keyDir) {
   await closeAll([j1.client, j2.client, j3.client].filter(Boolean));
 
   // -- the home computer's own programs: the game service, a stand-in cloudflared, and the supervisor --
+  // (Skipped on Windows: the stand-in is a /bin/sh script and the stop is a SIGTERM, which Windows cannot send.)
+  const C = 'https://third-quick-tunnel.trycloudflare.com';
+  if (!WIN) {
   const homePort = PORT + 5;
   const stateDir = mkdtempSync(pathJoin(tmpdir(), 'port-calamity-home-'));
   const fake = pathJoin(stateDir, 'cloudflared');
-  const C = 'https://third-quick-tunnel.trycloudflare.com';
   writeFileSync(fake, `#!/bin/sh\necho "INF Requesting new quick Tunnel on trycloudflare.com..." >&2\necho "ERR something about https://api.trycloudflare.com and a server at 198.51.100.7" >&2\nsleep 1\necho "INF |  ${C}  |" >&2\nexec sleep 600\n`);
   chmodSync(fake, 0o755);
   const home = node('main.ts', [], { PC_PORT: String(homePort), PC_STATE: stateDir });
@@ -593,6 +610,10 @@ async function runMainChecks(keyDir) {
   check('stopped, it stops cloudflared too and exits cleanly', (await gone) === 0);
   home.kill('SIGTERM');
   rmSync(stateDir, { recursive: true, force: true });
+  } else {
+    console.log('      (skipped on Windows: the stand-in cloudflared and the SIGTERM stop; the address is registered directly instead)');
+    await register(signed(key, C, Date.now(), Date.now()));
+  }
 
   // -- a heartbeat long overdue --
   await probe(`?add=${W.MAIN_OVERDUE_MS - 120000}`);
@@ -623,11 +644,13 @@ async function runHomeChecks() {
   a.sendJson({ t: 'fact', k: P.FACT_BRIDGE, v: 0.75 }); // a write the SIGTERM must flush
   await sleep(200);
   await stopServer(true);
-  check('a stopped home closes its sockets (1001)', (await a.waitClose(3000)) === 1001, `closed ${a.closed && a.closed.code}`);
+  // (Windows cannot send SIGTERM: the process is killed outright, so the graceful 1001 and the flush are not testable there.)
+  if (WIN) { console.log('      (skipped on Windows: the 1001 close and the flush on SIGTERM)'); await a.waitClose(3000); }
+  else   check('a stopped home closes its sockets (1001)', (await a.waitClose(3000)) === 1001, `closed ${a.closed && a.closed.code}`);
   await startServer();
   const b = await join([3, 4]);
   const fx = b.welcome.facts;
-  check('facts survive a restart of the process', Array.isArray(fx['restart.proof']) && fx['restart.proof'].join() === '4,5,6' && fx[P.FACT_BRIDGE] === 0.75 && fx[P.FACT_WEATHER_SEED] === 777, JSON.stringify(fx));
+  check('facts survive a restart of the process', Array.isArray(fx['restart.proof']) && fx['restart.proof'].join() === '4,5,6' && (WIN || (fx[P.FACT_BRIDGE] === 0.75 && fx[P.FACT_WEATHER_SEED] === 777)), JSON.stringify(fx));
   await closeAll([b]);
   // The listener: loopback only.
   check('the log holds no address of any kind', !/\d+\.\d+\.\d+\.\d+|::1|localhost/.test(serverLog), serverLog.slice(0, 200));

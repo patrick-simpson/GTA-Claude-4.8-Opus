@@ -247,7 +247,8 @@ server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
   const pass = q.get(BOT_PARAM);
   const bot = pass !== null;
   if (bot && !botPass(pass, req)) return refuseUpgrade(socket, HTTP_BAD_ORIGIN, 'bad pass\n');
-  if (open.size >= MAX_SOCKETS) return refuseUpgrade(socket, 503, 'busy\n');
+  // (A checked host bot is exempt: strangers filling the sockets must not keep the town's host out.)
+  if (!bot && open.size >= MAX_SOCKETS) return refuseUpgrade(socket, 503, 'busy\n');
 
   wss.handleUpgrade(req, socket, head, (ws) => {
     open.add(ws);

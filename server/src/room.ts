@@ -129,7 +129,11 @@ export class Room {
    */
   join(sock: RoomSocket, name: NameIndexes, bot = false): boolean {
     if ((!bot && this.full) || !isValidName(name) || this.conns.has(sock)) return false;
-    if (bot && this.bot) this.kick(this.bot, Close.Replaced, 'replaced');
+    if (bot && this.bot) {
+      // (Not host any more before it goes, so its leaving does not elect a player only for the new bot to replace them.)
+      if (this.host === this.bot) this.host = null;
+      this.kick(this.bot, Close.Replaced, 'replaced');
+    }
     const now = this.env.now();
     const c: Conn = { id: this.newId(), name, ms: 0, host: false, sock, seen: now, tokens: bot ? RATE_HOST_BURST : RATE_BURST, tokensAt: now };
     if (bot) c.bot = true;
@@ -164,7 +168,7 @@ export class Room {
   }
 
   private save(c: Conn): void {
-    this.env.saveSeat(c.sock, { id: c.id, name: c.name, ms: c.ms, host: c.host });
+    this.env.saveSeat(c.sock, c.bot ? { id: c.id, name: c.name, ms: c.ms, host: c.host, bot: true } : { id: c.id, name: c.name, ms: c.ms, host: c.host });
   }
 
   // ---- messages ----
@@ -188,17 +192,25 @@ export class Room {
       const u8 = new Uint8Array(message);
       if (u8[0] === Frame.Bundle) {
         if (len > MAX_BUNDLE_BYTES) return this.kick(c, Close.TooBig, 'too big');
+        // First the shape and the cost, before anything is relayed: a bundle over the sender's budget is refused whole.
         let off = 2, parts = 0;
         while (off < len) {
           if (off + 2 > len) return this.kick(c, Close.BadMessage, 'bad bundle');
           const n = u8[off] | (u8[off + 1] << 8);
           off += 2;
           if (n === 0 || off + n > len || u8[off] === Frame.Bundle) return this.kick(c, Close.BadMessage, 'bad bundle');
-          if (!this.binary(c, message.slice(off, off + n))) return;
           off += n;
           parts++;
         }
         c.tokens -= parts * BUNDLE_PART_COST;
+        if (c.tokens < 0) return this.kick(c, Close.TooFast, 'too fast');
+        off = 2;
+        while (off < len) {
+          const n = u8[off] | (u8[off + 1] << 8);
+          off += 2;
+          if (!this.binary(c, message.slice(off, off + n))) return;
+          off += n;
+        }
       } else if (!this.binary(c, message)) return;
     } else if (message === PING_TEXT) {
       c.sock.send(PONG_TEXT);
@@ -295,6 +307,8 @@ export class Room {
     this.conns.clear();
     this.byId.clear();
     this.host = null;
+    this.bot = null;
+    this.wakeAsked = false;
   }
 
   private kick(c: Conn, code: number, reason: string): void {
@@ -389,7 +403,7 @@ export class Room {
 
   private writeFact(k: string, v: FactValue, from: Conn, now: number): void {
     const facts = this.loadFacts();
-    if (!(k in facts) && Object.keys(facts).length >= FACT_MAX_KEYS) return;
+    if (!Object.hasOwn(facts, k) && Object.keys(facts).length >= FACT_MAX_KEYS) return;
     facts[k] = v;
     this.dirty.add(k);
     this.broadcast({ t: 'fact', k, v }, from);
