@@ -40,3 +40,9 @@ I want to take as much advantage of the remaining weekly usage as possible to im
 - Commit on YOUR worktree branch (several small commits are fine; messages are player news where players would
   notice, plain otherwise). Do not push. Do not merge. Write tools/briefs/audit-lane-<lane>.md: per ID FIXED / LEFT
   (why) / NOT A BUG (why), and files touched outside your lane.
+
+## After the lanes (owner, Dec 6)
+"After this is done, run a clean up routine on the laptop to clear drive space." Plan: remove the lane worktrees
+(.claude/worktrees: each has its own node_modules), the git-ignored scratch/ and shots/ folders' old runs, old
+Blender trailer frames/exports in C:/Users/User/trailer that are already encoded, npm/vite caches, temp files; list
+anything big that might be wanted and ask before deleting it (renders, videos, the owner's own files: never).
