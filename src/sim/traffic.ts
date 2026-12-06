@@ -27,6 +27,12 @@ import { roads } from '../world/roadCond';
 const KEPT_MAX = 40;
 /** Head count at full density. */
 const CARS = 24;
+/** A player this close to the open bridge's line sees along it: cars are seeded on the deck and kept the length of it. */
+const BRIDGE_NEAR = 360;
+/** How far from its player a car on the deck is kept (the deck is about 640 m long). */
+const BRIDGE_KEEP = 720;
+/** No more cars are seeded on the deck while this many are on it (the rest of the budget is for the streets). */
+const BRIDGE_MAX = 6;
 /** Nose to junction box when stopped at the line. */
 const LINE = 5.6;
 /** Gap kept to a stopped car, bumper to bumper. */
@@ -274,6 +280,8 @@ export class Traffic {
       const target = this.target();
       // One budget of cars, shared out between everybody in town.
       const share = Math.ceil(target / anchors.length);
+      this.deckN = 0;
+      for (const d of this.drivers) if (d.v && this.onDeck(d)) this.deckN++;
 
       for (const d of this.drivers) {
         let v = d.v;
@@ -291,7 +299,10 @@ export class Traffic {
           this.release(d); v = null; active--;
         }
         if (v) {
-          const a = anchors[d.anchor], dx = v.x - a.x, dz = v.z - a.z, far = dx * dx + dz * dz > 185 * 185;
+          const a = anchors[d.anchor], dx = v.x - a.x, dz = v.z - a.z, d2 = dx * dx + dz * dz;
+          // A car on the bridge deck is kept the length of the bridge while its player is by the bridge, so it drives
+          // off the far end instead of vanishing mid-span (audit SIM-BUG-01); otherwise the usual 185 m.
+          const far = d2 > 185 * 185 && !(d2 < BRIDGE_KEEP * BRIDGE_KEEP && this.onDeck(d) && this.byBridge(a.x, a.z));
           // Hopelessly wedged cars are swapped for fresh ones, but never while anyone can see.
           const hopeless = (d.jams > 2 || d.still > 30 || d.halt > 45) && this.unseen(v.x, v.z, 45, 110);
           if (far || hopeless) {
@@ -616,7 +627,46 @@ export class Traffic {
 
   /** Seat a driver near an anchor: on the new mainland streets when the anchor is over there and the plan has them. */
   private seatAt(d: Driver, a: Anchor, near: number, far: number, front: number): boolean {
+    // By the open bridge, some of the traffic starts out on it (none of the streets' own picks reach the middle of it).
+    const br = this.bridge();
+    if (br && this.deckN < BRIDGE_MAX && this.byBridge(a.x, a.z) && this.rng.chance(this.onBridge(a.x, a.z) ? 0.5 : 0.2)) {
+      // Further than the street cars may be, as the deck is long and open, but never closer ahead than the eye reaches well.
+      if (!this.seat(d, a, near, Math.max(far, 340), front > 0 ? Math.max(front, 240) : 0, br)) return false;
+      this.deckN++;
+      return true;
+    }
     return this.rails && a.z < MAIN_SPLIT_Z ? this.rails.seat(d, a, near, far, front) : this.seat(d, a, near, far, front);
+  }
+
+  /** Cars on the bridge deck at the start of this frame's update (seeding stops at BRIDGE_MAX). */
+  private deckN = 0;
+
+  /** The bridge's edge on the island's plan, when it is open; else null. */
+  private bridge(): RoadEdge | null {
+    const plan = this.game.plan, e = plan.bridgeEdge >= 0 ? plan.edges[plan.bridgeEdge] : null;
+    return e && !e.closed ? e : null;
+  }
+
+  /** Is (x, z) on the deck, from the island's abutment to the mainland landing? */
+  private onBridge(x: number, z: number): boolean {
+    const e = this.bridge();
+    if (!e) return false;
+    const A = this.game.plan.nodes[e.a], B = this.game.plan.nodes[e.b];
+    return Math.abs(x - A.x) < e.hw + 2 && z > A.z && z < B.z;
+  }
+
+  /** Is (x, z) within BRIDGE_NEAR of the open bridge's line: near enough to see along it? */
+  private byBridge(x: number, z: number): boolean {
+    const e = this.bridge();
+    if (!e) return false;
+    const A = this.game.plan.nodes[e.a], B = this.game.plan.nodes[e.b];
+    const dz = z < A.z ? A.z - z : z > B.z ? z - B.z : 0, dx = x - A.x;
+    return dx * dx + dz * dz < BRIDGE_NEAR * BRIDGE_NEAR;
+  }
+
+  /** Is this car driving the bridge deck (on the island's plan edge, or on the new streets' rail of it)? */
+  private onDeck(d: Driver): boolean {
+    return d.r ? !!d.r.e.deck : !!d.e.deck;
   }
 
   /** For the rail drivers: the people in the roadway this frame. */
@@ -650,13 +700,13 @@ export class Traffic {
   }
 
   /** Try one random spot in a lane; on success a new car is driving there. */
-  private seat(d: Driver, a: Anchor, near: number, far: number, front: number): boolean {
+  private seat(d: Driver, a: Anchor, near: number, far: number, front: number, on: RoadEdge | null = null): boolean {
     const g = this.game, plan = g.plan, rng = this.rng;
     // The streets of the land the player is on: a pick from the whole world would land out of range most of the time.
-    const e = rng.pick(plan.landEdges(a.z)), fwd = rng.chance(0.5);
+    const e = on ?? rng.pick(plan.landEdges(a.z)), fwd = rng.chance(0.5);
     if (e.closed) return false;
     // The avenues carry the traffic; the side streets get what is left.
-    if (e.lanes === 1 && rng.chance(0.4)) return false;
+    if (!on && e.lanes === 1 && rng.chance(0.4)) return false;
     const from = plan.nodes[fwd ? e.a : e.b], to = plan.nodes[fwd ? e.b : e.a];
     const s0 = (e.horiz ? from.hx : from.hz) + 12, s1 = e.len - (e.horiz ? to.hx : to.hz) - 16;
     if (s1 <= s0) return false;

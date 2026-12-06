@@ -6,7 +6,9 @@
 // Starts its own Node home on 8851 (found through a lookup stand-in on 8852, a backup on 8853: ports of its own so it
 // can run beside tools/net/people.mjs). Both pages boot with the bridge and Tepid Falls open (stage=4). Checks:
 //   1. both players together on a mainland street: walkers round them (the host's crowd, shown to the guest);
-//   2. the two far apart on the mainland (two groups): walkers round each, on each one's own screen.
+//   2. the two far apart on the mainland (two groups): walkers round each, on each one's own screen;
+//   3. (audit SIM-BUG-01) both on the open bridge: the host's cars are on the deck, and the guest is shown the same cars
+//      there (by number, in the same places), and a car is seen to cross from one end to the other on the guest's screen.
 // Before the fix the host built each group's share from the island's blocks only, so a group on the mainland wanted
 // nobody and its walkers went. Prints PASS or FAIL per check; exits 1 on a FAIL.
 
@@ -89,6 +91,35 @@ try {
   await B.go(30, -1440, 0);
   r = await round(A, B, 4, 90000);
   check(r.a >= 4 && r.b >= 4 && Number(r.d) > 250 && r.guest, 'far apart on the mainland: people round each player', `A ${r.a}, B ${r.b} within 100 m, ${r.d} m apart; ${r.host} hosts`);
+
+  // 3. The bridge: the town's cars over it, the same on both screens.
+  await A.go(-30 + 9.2, -760, 3.14); await B.go(-30 + 9.2, -745, 3.14);
+  await sleep(8000);
+  const deck = (c) => Math.abs(c.x + 30) < 14 && c.z < -440 && c.z > -1075;
+  let looks = 0, common = 0, worst = 0, onDeck = 0;
+  const ends = new Map();
+  let crossed = 0;
+  for (const end = Date.now() + 150000; Date.now() < end;) {
+    const [na, nb] = await Promise.all([A.net(), B.net()]);
+    const h = na.traffic.mode === 'host' ? na : nb.traffic.mode === 'host' ? nb : null, gu = h === na ? nb : na;
+    if (!h || gu.traffic.mode !== 'guest') { await sleep(500); continue; }
+    const hd = h.traffic.cars.filter(deck), gd = gu.traffic.cars.filter(deck);
+    const by = new Map(hd.map((c) => [c.id, c]));
+    let cm = 0;
+    for (const c of gd) { const o = by.get(c.id); if (o) { cm++; worst = Math.max(worst, dist(o, c)); } }
+    looks++; common = Math.max(common, cm); onDeck = Math.max(onDeck, hd.length);
+    // Crossings on the guest's screen: a car by number at the island end and at the mainland end.
+    for (const c of gd) {
+      const e = ends.get(c.id) ?? 0;
+      const f = e | (c.z > -500 ? 1 : 0) | (c.z < -1010 ? 2 : 0);
+      if (f === 3 && e !== 3) crossed++;
+      ends.set(c.id, f);
+    }
+    await sleep(500);
+  }
+  check(onDeck >= 2 && common >= 2, "on the bridge: the host's cars on the deck are the guest's", `${onDeck} on the deck at most, ${common} the same on both at one look (${looks} looks)`);
+  check(worst < 10, 'and in the same places', `at most ${worst.toFixed(1)} m apart (a moving car is drawn a moment late on the guest)`);
+  check(crossed >= 1, "a car crosses the whole bridge on the guest's screen", `${crossed} in 150 s`);
 
   const errs = [...A.errors ?? [], ...B.errors ?? []];
   check(errs.length === 0, 'no errors on either page', errs.slice(0, 2).join(' | ').slice(0, 300));
