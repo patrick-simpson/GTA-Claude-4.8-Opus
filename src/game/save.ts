@@ -70,6 +70,8 @@ export interface SavedPlayer {
   hour: number; weather: Weather;
   car: { kind: VehicleKind; color: number; health: number } | null;
   owned: boolean[]; mags: number[]; spare: number[]; slot: number;
+  /** Wanted stars when saved (sim/police.ts reads player.heat), so a reload does not wipe them. Missing in older saves: 0. */
+  heat?: number;
 }
 
 /** The player's rented storefront (game/stores.ts, fun queue 2 item 25), or null. */
@@ -153,6 +155,7 @@ export function sanitize(raw: unknown): SaveDoc {
       mags: arr(p.mags, (x, i) => num(x, 0, 0, WEAPONS[i].mag)) as number[],
       spare: arr(p.spare, (x, i) => num(x, 0, 0, WEAPONS[i].reserve)) as number[],
       slot: Math.floor(num(p.slot, 0, 0, n - 1)),
+      heat: Math.floor(num(p.heat, 0, 0, 5)),
     };
   }
   if (Array.isArray(r.missions)) for (const m of r.missions) if (typeof m === 'string' && m.length < 40 && !d.missions.includes(m)) d.missions.push(m);
@@ -285,6 +288,7 @@ export function capture(game: Game): void {
     hour: +game.sky.hour.toFixed(3), weather: game.sky.weather,
     car: v && !v.wreck && !v.sunk ? { kind: v.spec.kind, color: v.color, health: Math.round(v.health) } : null,
     owned: w.owned.slice(), mags: w.mags.slice(), spare: w.spare.slice(), slot: w.slot,
+    heat: p.heat,
   };
 }
 
@@ -295,6 +299,8 @@ export function restore(game: Game): boolean {
   const p = game.player, w = p.weapons;
   p.money = s.money; p.health = s.health; p.armor = s.armor;
   p.person.health = s.health;
+  // The police take the stars from player.heat on their next step, searching from wherever she is put below.
+  p.heat = s.heat ?? 0;
   for (let i = 1; i < WEAPONS.length; i++) { w.owned[i] = s.owned[i]; w.mags[i] = s.mags[i]; w.spare[i] = s.spare[i]; }
   if (w.owned[s.slot]) w.select(s.slot);
   game.sky.hour = s.hour;
