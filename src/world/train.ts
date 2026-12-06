@@ -285,8 +285,8 @@ function hash(a: number, b: number): number {
 /** Which of the day's four runs is the freight: all the others carry passengers (a seeded pick, the same on every screen). */
 export function freightRun(day: number): number { return Math.floor(hash(day, 77) * 4); }
 export function isPassengerRun(day: number, run: number): boolean { return !RW || ((run % 4) + 4) % 4 !== freightRun(day); }
-/** The calendar day the pick is made on (the real date, as it always was) and the run the town clock is in. */
-export function railDay(): number { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
+/** The calendar day the pick is made on (the real date in UTC, so every screen in town picks the same, whatever its time zone). */
+export function railDay(): number { const d = new Date(); return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(); }
 
 let passengerLegs: Leg[] | null = null;
 function legsOfPassenger(): Leg[] { return passengerLegs ?? (passengerLegs = plan(CARS.loco.hc * 2 + CARS.coach.hc * 4, true)); }
