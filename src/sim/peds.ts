@@ -81,7 +81,7 @@ export interface Mover {
 }
 
 /** Multiplayer host: players who are close together, and the share of the cast kept round them. */
-interface Group { a: Anchor; members: Anchor[]; blocks: Block[]; top: number; want: number; n: number; jumped: boolean; fill: number }
+interface Group { a: Anchor; members: Anchor[]; blocks: Block[]; edges: RoadEdge[]; top: number; want: number; n: number; jumped: boolean; fill: number }
 
 /** Where each swimming walker is heading (swimHome). */
 const swimTo = new WeakMap<object, { x: number; z: number }>();
@@ -483,12 +483,12 @@ export class Peds {
           for (const c of gs) if (c.want - c.n > need) { need = c.want - c.n; q = c; }
           if (q && (tries > 0 || q.fill > 0)) {
             tries--;
-            const nb = this.nearBlocks, top = this.top;
-            this.nearBlocks = q.blocks; this.top = q.top; this.seatA = q.a;
+            const nb = this.nearBlocks, ne = this.nearEdges, top = this.top;
+            this.nearBlocks = q.blocks; this.nearEdges = q.edges; this.top = q.top; this.seatA = q.a;
             if (q.jumped) { for (let k = 0; k < 40 && !w.active; k++) this.seat(w, 8, 110, 0); }
             else if (q.fill > 0) { for (let k = 0; k < 6 && !w.active; k++) this.seat(w, 8, 110, 0); }
             else this.seat(w, 40, 118, 80);
-            this.nearBlocks = nb; this.top = top; this.seatA = null;
+            this.nearBlocks = nb; this.nearEdges = ne; this.top = top; this.seatA = null;
             if (w.active) { out++; q.n++; w.grp = gs.indexOf(q); }
           }
           continue;
@@ -660,19 +660,23 @@ export class Peds {
       return dx * dx + dz * dz < 100 * 100;
     });
     this.top = 0.01;
-    this.nearEdges = [];
-    const sg = this.sg;
-    if (sg && pl.z < MAIN_SPLIT_Z + 130) {
-      for (let k = sg.isle.edges; k < sg.edges.length; k++) {
-        const e = sg.edges[k];
-        if (!this.walkable(e)) continue;
-        const m = sg.pointAt(e, e.len / 2);
-        if (Math.abs(m.x - pl.x) < 100 + e.len / 2 && Math.abs(m.z - pl.z) < 100 + e.len / 2 && sg.project(e, pl.x, pl.z).d < 100) this.nearEdges.push(e);
-      }
-    }
+    this.nearEdges = this.edgesNear(pl.x, pl.z);
     for (const b of this.nearBlocks) this.top = Math.max(this.top, this.busy(b));
     for (const e of this.nearEdges) this.top = Math.max(this.top, this.edgeBusy(e));
     if (this.extra.length > 0) this.regroup();
+  }
+
+  /** New streets: the mainland edges with a sidewalk within 100 m of (x, z) (none on the island). */
+  private edgesNear(x: number, z: number): RoadEdge[] {
+    const out: RoadEdge[] = [], sg = this.sg;
+    if (!sg || z >= MAIN_SPLIT_Z + 130) return out;
+    for (let k = sg.isle.edges; k < sg.edges.length; k++) {
+      const e = sg.edges[k];
+      if (!this.walkable(e)) continue;
+      const m = sg.pointAt(e, e.len / 2);
+      if (Math.abs(m.x - x) < 100 + e.len / 2 && Math.abs(m.z - z) < 100 + e.len / 2 && sg.project(e, x, z).d < 100) out.push(e);
+    }
+    return out;
   }
 
   // ── Multiplayer host: one cast, kept round every player ─────────────────────
@@ -697,12 +701,16 @@ export class Peds {
         const r = b.rect, dx = Math.max(r.x0 - a.x, 0, a.x - r.x1), dz = Math.max(r.z0 - a.z, 0, a.z - r.z1);
         return dx * dx + dz * dz < 100 * 100;
       });
+      // The mainland's people walk the new streets' edges, not the old blocks (as refreshNear does alone).
+      const edges = this.edgesNear(a.x, a.z);
       let top = 0.01, f = 0;
       for (const b of blocks) { const k = this.busy(b); f += k; if (k > top) top = k; }
-      f = blocks.length ? Math.min(1, f / blocks.length * 1.15) : 0;
+      for (const e of edges) { const k = this.edgeBusy(e); f += k; if (k > top) top = k; }
+      const cnt = blocks.length + edges.length;
+      f = cnt ? Math.min(1, f / cnt * 1.15) : 0;
       const want = Math.round(street * f * rain);
       sum += want;
-      gs.push({ a, members: [a], blocks, top, want, n: 0, jumped: false, fill: old.find((q) => q.a === a)?.fill ?? 0 });
+      gs.push({ a, members: [a], blocks, edges, top, want, n: 0, jumped: false, fill: old.find((q) => q.a === a)?.fill ?? 0 });
     };
     add(this.own);
     for (const a of this.extra) add(a);
@@ -846,7 +854,7 @@ export class Peds {
     if (len < 6) return false;
     const t = rng.next() * len;
     this.at(b, side, t, inset);
-    if (!this.fair(this.qx, this.qz, near, far, front) || g.col.pointBlocked(this.qx, this.qz, 1)) return false;
+    if (!this.fair(this.qx, this.qz, near, far, front) || g.col.pointBlocked(this.qx, this.qz, groundAt(this.qx, this.qz) + 0.9)) return false;
     w.block = b; w.side = side; w.t = t; w.inset = inset; w.dir = rng.sign(); w.e = null; w.pe = null;
     const p = w.p;
     p.x = this.qx; p.z = this.qz; p.y = groundAt(p.x, p.z); p.h = Math.atan2(DIR_X[side] * w.dir, DIR_Z[side] * w.dir);
@@ -960,7 +968,7 @@ export class Peds {
     const inset = rng.range(1.3, 2.6), sd = rng.sign(), s = rng.range(lo, hi);
     if (!this.sideOk(e, s, sd, inset)) return false;
     this.edgeAt(e, s, sd, inset);
-    if (!this.fair(this.qx, this.qz, near, far, front) || g.col.pointBlocked(this.qx, this.qz, 1)) return false;
+    if (!this.fair(this.qx, this.qz, near, far, front) || g.col.pointBlocked(this.qx, this.qz, groundAt(this.qx, this.qz) + 0.9)) return false;
     w.e = e; w.es = s; w.sd = sd; w.inset = inset; w.dir = rng.sign(); w.pe = null; w.nb = null;
     const p = w.p, c = this.sg!.pointAt(e, s);
     p.x = this.qx; p.z = this.qz; p.y = groundAt(p.x, p.z); p.h = Math.atan2(c.dx * w.dir, c.dz * w.dir);
@@ -1196,7 +1204,8 @@ export class Peds {
       const lf = dx * m.sh + dz * m.ch, lr = -dx * m.ch + dz * m.sh;
       const al = Math.abs(lf), ar = Math.abs(lr);
       if (al < v.hl + 0.3 && ar < v.hw + 0.3 && Math.abs(v.y - p.y) < 1.5) {
-        if (m.sp > KNOCK) { if (m.ghost) continue; this.knock(w, m); if (!down) return; continue; }
+        // A ghost (a bus, another player's car) knocks nobody down here (its own screen decides that), but it still shoulders people aside.
+        if (m.sp > KNOCK && !m.ghost) { this.knock(w, m); if (!down) return; continue; }
         if (down) continue;
         // Crawling: shouldered aside, not flattened.
         if (v.hw + R - ar < v.hl + R - al) { const s = lr < 0 ? -1 : 1, k = v.hw + R - ar; p.x -= m.ch * k * s; p.z += m.sh * k * s; }
@@ -1340,6 +1349,8 @@ export class Peds {
     let dx = tx - p.x, dz = tz - p.z;
     const d = Math.hypot(dx, dz);
     if (d < 0.02) { p.speed = 0; p.pose = 'stand'; w.vx = w.vz = 0; return d; }
+    // A step of no time (a test's tick(0)) moves nobody, and must not divide by it.
+    if (!(dt > 0)) return d;
     dx /= d; dz /= d;
     if (w.sideT > 0) {
       // Getting nowhere: sidle round whatever it is.

@@ -27,7 +27,7 @@ import type { Game } from '../core/game';
 import { kid } from '../core/kid';
 import type { Look, Person, Vehicle } from '../core/api';
 import { RNG, TAU, clamp, clamp01, lerp, money } from '../core/util';
-import { groundAt, isWater, type RoadEdge, type RoadNode } from '../world/plan';
+import { groundAt, isWater, setGroundHint, streetSurface, type RoadEdge, type RoadNode } from '../world/plan';
 import { Beacons, Heli, frontage } from './policeAir';
 
 /** Pursuit cars wanted at each level, before quality scaling. Roadblock pairs come on top from level 3. */
@@ -148,6 +148,8 @@ export interface Cop {
 interface Pending { kind: string; x: number; z: number; weight: number; sure?: boolean }
 
 const wrap = (a: number): number => a - Math.round(a / TAU) * TAU;
+/** Police find their way only on streets that are open (not the later stages' roads behind the barriers). */
+const open = (e: RoadEdge): boolean => !e.closed;
 
 export class Police {
   readonly tag = 'police';
@@ -350,12 +352,14 @@ export class Police {
     // Somebody else moved the pips (a cheat, a test hook, the hospital): take their word for it.
     if (pl.heat !== this.wrote) { this.points = clamp(pl.heat, 0, 5); this.setLevel(this.points); }
 
+    // One crime is never worth more than one level, however lurid; nor are several landing in the same frame (a shot that
+    // hits a walker and an officer at once), so the cap is the level before any of them.
+    const cap = this.level + 1.99;
     for (const c of this.pending) {
       if (!c.sure && !this.witnessed(c)) { this.stats.unseen++; continue; }
       this.stats.crimes++;
       this.stats.lastCrime = c.kind;
-      // One crime is never worth more than one level, however lurid.
-      this.points = Math.min(5, Math.min(this.points + c.weight, this.level + 1.99));
+      this.points = Math.min(5, Math.min(this.points + c.weight, cap));
       this.lastSeen = g.time; this.kx = c.x; this.kz = c.z;
       this.searchT = this.searchTotal;
       if (Math.floor(this.points) > this.level) this.setLevel(this.points);
@@ -482,14 +486,18 @@ export class Police {
       for (let k = 0; k < 14; k++) {
         const e = rng.pick(SG.edges), A = SG.nodes[e.a], B = SG.nodes[e.b];
         if (e.deck || e.closed || e.len < 40) continue;
-        const c = SG.pointAt(e, e.len * rng.range(0.3, 0.7)), d = Math.hypot(c.x - pl.x, c.z - pl.z);
+        const es = e.len * rng.range(0.3, 0.7), c = SG.pointAt(e, es), d = Math.hypot(c.x - pl.x, c.z - pl.z);
         if (d < 120 || d > 280) continue;
         if (k < 7 && pv && pl.speed > 8 && (c.x - pl.x) * pl.vx + (c.z - pl.z) * pl.vz < 0) continue;
-        const toB = Math.hypot(B.x - pl.x, B.z - pl.z) < Math.hypot(A.x - pl.x, A.z - pl.z), sg = toB ? 1 : -1;
+        // On a one-way street it faces the way the traffic goes, like everybody else there.
+        const toB = e.oneWay || Math.hypot(B.x - pl.x, B.z - pl.z) < Math.hypot(A.x - pl.x, A.z - pl.z), sg = toB ? 1 : -1;
         const fx = c.dx * sg, fz = c.dz * sg, off = e.oneWay ? 0 : e.divided ? e.hw * 0.5 : 1.8;
         const x = c.x - fz * off, z = c.z + fx * off;
         if (isWater(x, z) || this.inView(x, z) || g.vehicles.nearest(x, z, 9)) continue;
-        this.addUnit(x, z, Math.atan2(fx, fz), 'pursue', pl);
+        // On an overpass the ground under the point is the road below unless the spawn says which level (as StreetDrivers.seat).
+        const S = streetSurface();
+        if (S) setGroundHint(S.flat(x, z) + S.liftAt(e, es) + 0.3);
+        try { this.addUnit(x, z, Math.atan2(fx, fz), 'pursue', pl); } finally { if (S) setGroundHint(); }
         return true;
       }
       return false;
@@ -720,8 +728,11 @@ export class Police {
     const sh = Math.sin(v.h), ch = Math.cos(v.h);
     const reach = 7 + Math.abs(sp) * 0.9;
     const careless = u.target.level >= 4;
-    for (const o of this.game.vehicles.list) {
-      if (o === v || o === target) continue;
+    const vs = this.game.vehicles, list = vs.list, ghosts = vs.ghostList, nl = list.length;
+    // The buses and other players' cars (ghosts) are in the way too; a car on the road over or under is not.
+    for (let i = 0, n = nl + ghosts.length; i < n; i++) {
+      const o = i < nl ? list[i] : ghosts[i - nl];
+      if (o === v || o === target || Math.abs(o.y - v.y) > 3) continue;
       const rx = o.x - v.x, rz = o.z - v.z;
       if (rx > reach || rx < -reach || rz > reach || rz < -reach) continue;
       const ahead = rx * sh + rz * ch;
@@ -751,7 +762,7 @@ export class Police {
   private nodeAhead(v: Vehicle): number {
     const SG = this.game.plan.streets;
     if (SG) {
-      const ne = SG.nearestEdge(v.x, v.z), c = SG.pointAt(ne.edge, ne.s);
+      const ne = SG.nearestEdge(v.x, v.z, open), c = SG.pointAt(ne.edge, ne.s);
       return Math.sin(v.h) * c.dx + Math.cos(v.h) * c.dz >= 0 ? ne.edge.b : ne.edge.a;
     }
     const plan = this.game.plan, ne = plan.nearestEdge(v.x, v.z), e = ne.edge;
@@ -813,7 +824,7 @@ export class Police {
     if ((u.pathT -= dt) <= 0 || !u.wp || u.wp.length < 4) {
       u.pathT = 1.4;
       const head = this.nodeAhead(v);
-      const ge = G.nearestEdge(gx, gz).edge, A = G.nodes[ge.a], B = G.nodes[ge.b];
+      const ge = G.nearestEdge(gx, gz, open).edge, A = G.nodes[ge.a], B = G.nodes[ge.b];
       const viaA = Math.hypot(A.x - v.x, A.z - v.z) + Math.hypot(A.x - gx, A.z - gz);
       const viaB = Math.hypot(B.x - v.x, B.z - v.z) + Math.hypot(B.x - gx, B.z - gz);
       u.path = G.findPath(head, viaA < viaB ? ge.a : ge.b);
@@ -831,12 +842,12 @@ export class Police {
           wp.push(p[k * 2] - tz * off, p[k * 2 + 1] + tx * off);
         }
       };
-      const ne = G.nearestEdge(v.x, v.z).edge;
+      const ne = G.nearestEdge(v.x, v.z, open).edge;
       if (ne.a === head || ne.b === head) add(ne, head);
       for (let k = 0; k + 1 < u.path.length; k++) {
         const na = G.nodes[u.path[k]];
         let pick: RoadEdge | null = null;
-        for (const id of na.edges) { const c = G.edges[id]; if (G.other(c, na.id) === u.path[k + 1] && (!pick || c.len < pick.len)) pick = c; }
+        for (const id of na.edges) { const c = G.edges[id]; if (!c.closed && G.canLeave(c, na.id) && G.other(c, na.id) === u.path[k + 1] && (!pick || c.len < pick.len)) pick = c; }
         if (pick) add(pick, u.path[k + 1]);
       }
       u.wp = wp;
@@ -855,22 +866,30 @@ export class Police {
       if (d < bd) { bd = d; bi = k; cs = cum[k] + tt * Math.sqrt(l2); }
     }
     const L = clamp(7 + Math.abs(v.speed) * 0.55, 8, 24), end = cum[n - 1];
-    const at = (s: number): [number, number] => {
+    // The point s metres along the chain, into (ax, az): no array per call (audit SIM-PERF-04).
+    let ax = 0, az = 0;
+    const at = (s: number): void => {
       s = Math.min(s, end);
       let k = bi;
       while (k < n - 1 && cum[k + 1] < s) k++;
       const t = k < n - 1 ? (s - cum[k]) / ((cum[k + 1] - cum[k]) || 1) : 0, k2 = Math.min(n - 1, k + 1);
-      return [wp[k * 2] + (wp[k2 * 2] - wp[k * 2]) * t, wp[k * 2 + 1] + (wp[k2 * 2 + 1] - wp[k * 2 + 1]) * t];
+      ax = wp[k * 2] + (wp[k2 * 2] - wp[k * 2]) * t; az = wp[k * 2 + 1] + (wp[k2 * 2 + 1] - wp[k * 2 + 1]) * t;
     };
     if (cs + 3 >= end) { this.steer(u, gx, gz, Math.min(vmax, 4 + Math.hypot(gx - v.x, gz - v.z) * 0.5), dt, null); return; }
-    const [tx, tz] = at(cs + L);
+    at(cs + L);
+    const tx = ax, tz = az;
     // How fast: slow for the first sharp change of heading within 60 m, and for the end of the road.
-    const [x0, z0] = at(cs + 2), [x1, z1] = at(cs + 8), h0 = Math.atan2(x1 - x0, z1 - z0);
+    at(cs + 2);
+    const x0 = ax, z0 = az;
+    at(cs + 8);
+    const h0 = Math.atan2(ax - x0, az - z0);
     let want = vmax;
     const vc = u.target.level >= 4 ? 12.5 : 10;
     for (let s = 14; s <= 60; s += 6) {
-      const [xa, za] = at(cs + s - 6), [xb, zb] = at(cs + s);
-      let dh = Math.atan2(xb - xa, zb - za) - h0;
+      at(cs + s - 6);
+      const xa = ax, za = az;
+      at(cs + s);
+      let dh = Math.atan2(ax - xa, az - za) - h0;
       dh = Math.abs(Math.atan2(Math.sin(dh), Math.cos(dh)));
       if (dh > 0.6) { want = Math.min(want, Math.sqrt(vc * vc + 2 * 6.5 * Math.max(0, s - 12))); break; }
     }

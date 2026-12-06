@@ -160,7 +160,8 @@ export class BusService {
           l = { v, r: i, k, lastSpeed: pose.speed };
           this.live.set(id, l); this.vehicles.push(v);
         } else if (near > FAR * FAR && !mine) { this.drop(id, l); continue; }
-        const braking = pose.speed < 0.15 || pose.speed < l.lastSpeed - 0.02;
+        // Slowing at over 1.2 m/s² (the old 0.02 m/s a frame at 60 fps): the same at any frame rate.
+        const braking = pose.speed < 0.15 || l.lastSpeed - pose.speed > 1.2 * Math.max(dt, 1e-3);
         l.lastSpeed = pose.speed;
         g.vehicles.ghostPose(l.v, pose.x, pose.y, pose.z, pose.h, pose.pitch, 0, pose.steer, pose.speed, braking, false, dt);
       }

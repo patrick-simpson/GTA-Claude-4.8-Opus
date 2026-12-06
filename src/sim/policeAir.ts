@@ -262,7 +262,7 @@ export class Heli {
   /** (px, pz): the player. track: the crew can see the player, so the lamp follows; otherwise it sweeps where they were last seen (kx, kz). */
   update(dt: number, px: number, pz: number, track: boolean, kx: number, kz: number): void {
     if (!this.present) return;
-    const R = 40, ALT = 46;
+    const R = 40, ALT = 46, was = this.onStation;
     this.onStation = false;
     let tx: number, tz: number, ty: number;
     if (this.leaving) {
@@ -273,7 +273,8 @@ export class Heli {
     } else {
       this.cx = damp(this.cx, px, 1.2, dt); this.cz = damp(this.cz, pz, 1.2, dt);
       const dx = this.x - this.cx, dz = this.z - this.cz, d = Math.hypot(dx, dz);
-      if (d < R + 25) {
+      // On at 25 m outside the circle, off only past 45: a fast car near the edge does not flick the lamp on and off.
+      if (d < R + (was ? 45 : 25)) {
         this.onStation = true;
         this.ang = Math.atan2(dx, dz) + 0.5;
       } else this.ang = Math.atan2(dx, dz);
@@ -327,7 +328,7 @@ export class Heli {
       const gy = groundAt(this.spotX, this.spotZ) + 0.12;
       const ox = this.x + Math.sin(this.h) * 1.2, oy = this.y - 1.1, oz = this.z + Math.cos(this.h) * 1.2;
       this.dir.set(this.spotX - ox, gy - oy, this.spotZ - oz);
-      const len = this.dir.length();
+      const len = this.dir.length() || 1;
       this.dir.multiplyScalar(1 / len);
       this.cone.position.set(ox, oy, oz);
       this.cone.quaternion.setFromUnitVectors(this.up, this.dir);
