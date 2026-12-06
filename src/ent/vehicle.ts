@@ -30,6 +30,7 @@ import { SPECS, isCycleKind, type VehicleKind, type VehicleSpec } from './vehicl
 import { vehicleModel, wheelGeometry, type VehicleModel } from './vehicleModels';
 import { loadVehicleAssets, SHEET_TEXELS, type CarMaps, type SendCell, type VehicleAsset } from './vehicleAssets';
 import { BRIDGE, groundAt, setGroundHint, terrainAt, WATER_Y } from '../world/plan';
+import { waterLevelAt } from '../world/mainland';
 import { AQUA_S, roads } from '../world/roadCond';
 import { heaveAt } from '../world/seasonData';
 import type { Box, Prop } from '../world/collide';
@@ -269,6 +270,8 @@ class Car implements Vehicle {
   braking = false; reversing = false;
   sinkT = 0;
   hitT = 0;
+  /** The hardest hit inside the hitT window (closing m/s), and the damage it has done so far. */
+  hitPeak = 0; hitDmg = 0;
   /** Seconds to the next spark off a dragging hub (item 44). */
   sparkT = 0;
   /** In the sea but not yet written off: the half second of plough and spray before `sunk`. */
@@ -276,6 +279,8 @@ class Car implements Vehicle {
   dive = 0;
   /** Depth of water over the road under the wheels, m. */
   wade = 0;
+  /** Height of the water's surface where the car is (sea level, or the mainland's pond and upper river). */
+  wl = WATER_Y;
   /** On sand or shore turf rather than paving. */
   soft = false;
   /** Item 34: over a frost heave this step (so the bump is felt once, as the wheels cross it). */
@@ -773,6 +778,9 @@ export class Vehicles implements VehiclesApi {
   private sky = { value: new THREE.Color() };
   private smokeTint = new THREE.Color();
   private awake: Car[] = [];
+  /** What the street-cube face being drawn has hidden (the cars themselves, their glow and smoke), to show again after. */
+  private readonly envHidden: THREE.Object3D[] = [];
+  private readonly envHide = (o: THREE.Object3D): void => { if (o.visible) { o.visible = false; this.envHidden.push(o); } };
   private pairA: Car[] = [];
   private pairB: Car[] = [];
   private pairs = 0;
@@ -1125,7 +1133,7 @@ export class Vehicles implements VehiclesApi {
         if (c.flash > 0) { c.flash = Math.max(0, c.flash - dt); if ((c.flash * 7 | 0) % 2 === 0) c.lights = !c.lights; }
         if (c.dead) dead = true;
       }
-      if (dead) for (let i = list.length - 1; i >= 0; i--) if (list[i].dead) list.splice(i, 1);
+      if (dead) for (let i = list.length - 1; i >= 0; i--) if (list[i].dead) { list[i].removed = true; list.splice(i, 1); }
       // Doors, wheels and bumpers lying in the road are kicked aside by a car that drives through them.
       if (this.loose.alive > 0) for (let i = 0; i < awake.length; i++) { const c = awake[i]; this.loose.kick(c.x, c.z, c.h, c.hl, c.hw, c.vx, c.vz, this.rnd); }
     }
@@ -1410,9 +1418,14 @@ export class Vehicles implements VehiclesApi {
       c.yF -= drop; c.yR += drop;
     }
     // The axles are independent, so nothing but this keeps the car from standing on its tail.
+    // Too steep between the axles: split the difference, or, with one axle on the ground and the other not, move only
+    // the one in the air (pushing a planted axle into the road to meet it sank the wheels).
     const maxD = sp.wheelbase * 0.62, d = c.yF - c.yR;
-    if (d > maxD) { c.yF -= (d - maxD) / 2; c.yR += (d - maxD) / 2; }
-    else if (d < -maxD) { c.yF -= (d + maxD) / 2; c.yR += (d + maxD) / 2; }
+    const ex = d > maxD ? d - maxD : d < -maxD ? d + maxD : 0;
+    if (ex !== 0) {
+      const kF = c.onF === c.onR ? 0.5 : c.onF ? 0 : 1;
+      c.yF -= ex * kF; c.yR += ex * (1 - kF);
+    }
 
     c.y = (c.yF + c.yR) / 2;
     c.vy = (c.vyF + c.vyR) / 2;
@@ -1428,14 +1441,15 @@ export class Vehicles implements VehiclesApi {
     }
     c.roll = c.groundRoll;
 
-    c.wade = c.onGround && c.y < WATER_Y ? WATER_Y - c.y : 0;
+    const wl = c.wl = waterLevelAt(c.x, c.z);
+    c.wade = c.onGround && c.y < wl ? wl - c.y : 0;
     // Everything off the paved grid that is not a deck or the bridge is sand or shore turf. The box
     // is the city core's, as in groundAt().
     c.soft = c.onGround && c.wade === 0 && (c.x < -610 || c.x > 610 || c.z < -440 || c.z > 410)
       && !(c.z < -430 && Math.abs(c.x - BRIDGE.x) <= BRIDGE.hw + 2) && Math.abs(c.y - terrainAt(c.x, c.z)) < 0.03;
 
     // The sea takes a car that lands in it or wades in past its sills. Surf to the hubs is only slow going.
-    if (c.y < WATER_Y - 0.1 && groundAt(c.x, c.z) < WATER_Y - DEEP) {
+    if (c.y < wl - 0.1 && groundAt(c.x, c.z) < wl - DEEP) {
       c.ditch = true;
       c.sinkT = 0;
       c.dive = clamp(-c.vy * 0.07, 0, 0.7);
@@ -1446,7 +1460,7 @@ export class Vehicles implements VehiclesApi {
       const sp1 = Math.hypot(c.vx, c.vz), n = 22;
       for (let i = 0; i < n; i++) {
         const a = i / n * Math.PI * 2, r = 0.6 + this.rand() * c.hw, out = 1.5 + this.rand() * 2.5 + sp1 * 0.12;
-        this.puff(c.x + Math.sin(a) * r + sh * c.hl * 0.6, WATER_Y + 0.2, c.z + Math.cos(a) * r + ch * c.hl * 0.6,
+        this.puff(c.x + Math.sin(a) * r + sh * c.hl * 0.6, wl + 0.2, c.z + Math.cos(a) * r + ch * c.hl * 0.6,
           Math.sin(a) * out + c.vx * 0.35, 3 + this.rand() * 4 + sp1 * 0.1, Math.cos(a) * out + c.vz * 0.35, 0.9 + this.rand() * 0.6, 1.3 + this.rand() * 1.2, 0.85);
       }
     }
@@ -1480,8 +1494,13 @@ export class Vehicles implements VehiclesApi {
   }
 
   private impact(c: Car, speed: number, other: Car | null, x: number, z: number, damage: number): void {
-    if (c.hitT > 0) return;
-    c.hitT = 0.2;
+    // The window keeps one crash from counting once per substep. A clearly harder hit inside it is a new crash (the
+    // scrape on the curb and then the wall): that one counts, for whatever damage it does beyond what the first did.
+    if (c.hitT > 0) {
+      if (speed < c.hitPeak + HARD_HIT) return;
+      damage = Math.max(0, damage - c.hitDmg);
+    } else c.hitDmg = 0;
+    c.hitT = 0.2; c.hitPeak = speed; c.hitDmg += damage;
     c.health = Math.max(0, c.health - damage);
     this.dentAt(c, x, z, speed);
     this.game.emit('impact', { vehicle: c, speed, other, x, z });
@@ -1572,7 +1591,7 @@ export class Vehicles implements VehiclesApi {
       if (c.puffT <= 0) {
         c.puffT = 0.03;
         const s = Math.sin(c.h), co = Math.cos(c.h), side = (this.rand() - 0.5) * 2 * c.hw;
-        this.puff(c.x + s * c.hl + co * side, WATER_Y + 0.15, c.z + co * c.hl - s * side, c.vx * 0.5 + co * side * 2, 2.5 + this.rand() * 3, c.vz * 0.5 - s * side * 2, 0.7, 1.1 + this.rand(), 0.8);
+        this.puff(c.x + s * c.hl + co * side, c.wl + 0.15, c.z + co * c.hl - s * side, c.vx * 0.5 + co * side * 2, 2.5 + this.rand() * 3, c.vz * 0.5 - s * side * 2, 0.7, 1.1 + this.rand(), 0.8);
       }
     }
     const k = Math.exp(-(c.sunk ? 1.8 : 3.4) * dt);
@@ -1582,7 +1601,7 @@ export class Vehicles implements VehiclesApi {
     const floor = groundAt(c.x, c.z);
     const bob = Math.sin(c.sinkT * 3.2) * 0.04 * (1 - f);
     const early = Math.exp(-2.5 * c.sinkT);
-    const level = Math.max(floor, WATER_Y - 0.3 - f * (sp.height + 0.15) + bob - c.dive * early);
+    const level = Math.max(floor, c.wl - 0.3 - f * (sp.height + 0.15) + bob - c.dive * early);
     // Engine first: the nose goes down ahead of the tail, and digs in hardest as it lands.
     const tip = (Math.sin(f * Math.PI) * 0.28 + early * 0.3) * sp.wheelbase / 2;
     c.yF = damp(c.yF, Math.max(floor, level - tip), 4, dt);
@@ -1689,7 +1708,7 @@ export class Vehicles implements VehiclesApi {
       // Thrown up from the leading end, harder the faster it wades.
       c.puffT = 0.035;
       const sp1 = Math.sqrt(v2), lead = c.speed >= 0 ? 1 : -1, side = (this.rand() - 0.5) * 2 * c.hw;
-      this.puff(c.x + s * c.hl * lead + co * side, WATER_Y + 0.1, c.z + co * c.hl * lead - s * side, c.vx * 0.6 + co * side * 1.5, 1.2 + sp1 * 0.22, c.vz * 0.6 - s * side * 1.5,
+      this.puff(c.x + s * c.hl * lead + co * side, c.wl + 0.1, c.z + co * c.hl * lead - s * side, c.vx * 0.6 + co * side * 1.5, 1.2 + sp1 * 0.22, c.vz * 0.6 - s * side * 1.5,
         0.55, 0.6 + Math.min(sp1, 14) * 0.06, 0.75 * clamp01(sp1 / 6));
     } else if (OLD_MARKS && c.soft && v2 > 20) {
       c.puffT = 0.08;
@@ -1907,7 +1926,9 @@ export class Vehicles implements VehiclesApi {
     const pa = fixed ? o : o * a.invM / im, pb = fixed ? 0 : o * bInvM / im;
     a.x -= nx * pa; a.z -= nz * pa;
     b.x += nx * pb; b.z += nz * pb;
-    if (b.asleep) { b.asleep = false; b.stale = true; }
+    // Woken by the knock: it moves from the next substep, not the next frame (frozen till then, the striker hit it
+    // again and again where it had been).
+    if (b.asleep) { b.asleep = false; b.stale = true; if (!fixed && this.awake.indexOf(b) < 0) this.awake.push(b); }
 
     const rax = px - a.x, raz = pz - a.z, rbx = px - b.x, rbz = pz - b.z;
     const vn = ((b.vx + b.yawRate * rbz) - (a.vx + a.yawRate * raz)) * nx + ((b.vz - b.yawRate * rbx) - (a.vz - a.yawRate * rax)) * nz;
@@ -2090,10 +2111,11 @@ export class Vehicles implements VehiclesApi {
       cc.position.set(focus.x, focus.y + 1.3, focus.z);
       cc.updateMatrixWorld(true);
     }
-    const prev = r.getRenderTarget(), auto = r.shadowMap.autoUpdate, hidden: THREE.Object3D[] = [];
-    const hide = (o: THREE.Object3D): void => { if (o.visible) { o.visible = false; hidden.push(o); } };
-    for (const b of this.batchList) for (const st of b.sets) { for (const m of st.body) hide(m); hide(st.wheels); }
-    for (const sp of [this.glow, this.pool, this.shadow, this.marks, this.smoke]) hide(sp.mesh);
+    const prev = r.getRenderTarget(), auto = r.shadowMap.autoUpdate, hidden = this.envHidden;
+    hidden.length = 0;
+    for (const b of this.batchList) for (const st of b.sets) { for (const m of st.body) this.envHide(m); this.envHide(st.wheels); }
+    this.envHide(this.glow.mesh); this.envHide(this.pool.mesh); this.envHide(this.shadow.mesh);
+    this.envHide(this.marks.mesh); this.envHide(this.smoke.mesh);
     // The sun's shadow map from the frame before is as good as new for this.
     r.shadowMap.autoUpdate = false;
     if (first) { cc.update(r, game.scene); this.envFace = 6; }
@@ -2101,6 +2123,7 @@ export class Vehicles implements VehiclesApi {
     r.shadowMap.autoUpdate = auto;
     r.setRenderTarget(prev);
     for (const o of hidden) o.visible = true;
+    hidden.length = 0;
     if (this.envFace === 6) {
       rt.texture.needsPMREMUpdate = true;
       if (first) for (const m of this.envMats) if (m.envMap !== rt.texture) { m.envMap = rt.texture; m.needsUpdate = true; }
@@ -2120,11 +2143,20 @@ export class Vehicles implements VehiclesApi {
       setTimeout(() => this.adopt(a, waited + 1), 400);
       return;
     }
+    const was = this.assets.get(a.kind);
     this.assets.set(a.kind, a);
     const b = this.batches.get(a.kind);
-    if (!b) return;
-    this.dress(b);
-    for (const c of this.cars) if (c.batch === b) { c.stale = true; c.lod = 1; }
+    if (b) {
+      this.dress(b);
+      for (const c of this.cars) if (c.batch === b) { c.stale = true; c.lod = 1; }
+    }
+    // The far file's levels this kind's own file has replaced: nothing draws them now (dress() rebuilt the sets), so
+    // their buffers go, unless some other kind's levels share one.
+    if (was && was !== a) {
+      const keep = new Set<THREE.BufferGeometry>();
+      for (const x of this.assets.values()) for (const l of x.lods) for (const g of [l.paint, l.detail, l.glass, l.wheel]) if (g) keep.add(g);
+      for (const l of was.lods) for (const g of [l.paint, l.detail, l.glass, l.wheel]) if (g && !keep.has(g)) { g.dispose(); keep.add(g); }
+    }
   }
 
   /** Whether a car of this kind is on screen within 40 m of the camera. */
@@ -2406,7 +2438,7 @@ export class Vehicles implements VehiclesApi {
 
       // The dark under the car. The sun's shadow does this at noon; at dusk, at night and with shadows off nothing
       // else does, and the car floats. It stays behind when the car leaves the ground.
-      if (d3 < 25600 && !c.sunk && !c.ditch && c.y > WATER_Y - 0.2) {
+      if (d3 < 25600 && !c.sunk && !c.ditch && c.y > c.wl - 0.2) {
         const a = (c.onGround ? 1 : Math.max(0, 1 - c.airTime * 5)) * (1 - clamp01((Math.abs(c.pitch) - 0.06) * 7)) * (1 - smooth((d3 - 14400) / 11200));
         if (a > 0.02) {
           const s = Math.sin(c.h), co = Math.cos(c.h), len = c.spec.length + 0.7;

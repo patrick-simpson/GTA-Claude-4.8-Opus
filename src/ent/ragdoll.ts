@@ -249,7 +249,9 @@ export class Ragdolls {
       this.frame(r);
       ragAttach(p, r.m, r.ch);
     } else {
-      // Hit again in the air: the new knock adds, and the newest owner hears about the landing.
+      // Hit again in the air: the new knock adds, and the newest owner hears about the landing. Hit again sat on a
+      // bench or in a bin (phase 2, let go of the body): take it back, seen again, or it plays out invisibly.
+      if (r.phase === 2) { p.visible = true; r.seat = null; ragAttach(p, r.m, r.ch); }
       r.phase = 0; r.still = 0; r.opts = { ...r.opts, ...opts };
     }
     r.vx += vx; r.vy = Math.max(r.vy, 0) + vy; r.vz += vz;
@@ -315,10 +317,12 @@ export class Ragdolls {
     else this.limbs(r, dt, true);
     // Their screen keeps them out of the car they came out of; this one may have that car (or another) a little
     // elsewhere, a frame or two behind or ahead. Shown inside a car body here, the body is put on its nearest face.
-    const vs = this.game.vehicles.list;
-    for (let i = 0; i < vs.length; i++) {
-      const v = vs[i], dx = r.x - v.x, dz = r.z - v.z, far = v.hl + 1;
-      if (dx * dx + dz * dz < far * far) this.keepOut(r, v);
+    for (let pass = 0; pass < 2; pass++) {
+      const vs = pass ? this.game.vehicles.ghostList : this.game.vehicles.list;
+      for (let i = 0; i < vs.length; i++) {
+        const v = vs[i], dx = r.x - v.x, dz = r.z - v.z, far = v.hl + 1;
+        if (dx * dx + dz * dz < far * far) this.keepOut(r, v);
+      }
     }
     r.t += dt;
     this.frame(r);
@@ -447,10 +451,15 @@ export class Ragdolls {
     if (car && r.t < 4) { if (car.removed) r.opts.car = undefined; else this.keepOut(r, car); }
     // Any other car she flies into: the same box, so a body no longer passes through a parked car (cheap: a
     // distance check per car; the whole box test only for the one or two within reach).
-    for (const v of this.game.vehicles.list) {
-      if (v === car || v.removed) continue;
-      const dx = r.x - v.x, dz = r.z - v.z, reach = v.hl + 0.6;
-      if (dx * dx + dz * dz < reach * reach) this.keepOut(r, v);
+    // (Other players' cars, drawn here, too: nobody in this browser wants to fly through one of those either.)
+    for (let pass = 0; pass < 2; pass++) {
+      const vs = pass ? this.game.vehicles.ghostList : this.game.vehicles.list;
+      for (let i = 0; i < vs.length; i++) {
+        const v = vs[i];
+        if (v === car || v.removed) continue;
+        const dx = r.x - v.x, dz = r.z - v.z, reach = v.hl + 0.6;
+        if (dx * dx + dz * dz < reach * reach) this.keepOut(r, v);
+      }
     }
 
     // Ground: a plane under the body, so a slope tips it as it lands.

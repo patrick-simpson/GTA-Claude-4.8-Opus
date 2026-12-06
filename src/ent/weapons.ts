@@ -24,7 +24,8 @@ import type { FireHandle, P3 } from '../fx/particles';
 import type { Peds } from '../sim/peds';
 import type { RayHit } from '../world/collide';
 import { RNG, angleDiff, clamp, clamp01, damp, lerp } from '../core/util';
-import { WATER_Y, groundAt } from '../world/plan';
+import { groundAt } from '../world/plan';
+import { waterLevelAt } from '../world/mainland';
 import type { Aimable } from './character';
 import { kid } from '../core/kid';
 
@@ -224,6 +225,8 @@ export class Weapons {
   reloading = 0;
   /** game.time of the last round that hit a person or vehicle, and whether it put somebody down. The HUD's hit marker. */
   hitT = -9; hitDown = false;
+  /** Set while a burning car goes up with her at the wheel: burnCars has dealt her share already, once. */
+  private spareMe = false;
   /** True while a one-handed weapon can be fired from the car she is driving. */
   driveBy = false;
   /** Counters for the test scripts. */
@@ -605,34 +608,38 @@ export class Weapons {
     const step = dy < -0.02 ? 2.5 : 5;
     for (let t = step, prev = 0; prev < best; prev = t, t += step) {
       const tt = Math.min(t, best);
-      const floor = Math.max(groundAt(ox + dx * tt, oz + dz * tt), WATER_Y);
+      const gx = ox + dx * tt, gz = oz + dz * tt, floor = Math.max(groundAt(gx, gz), waterLevelAt(gx, gz));
       if (oy + dy * tt >= floor) continue;
       let lo = prev, hi = tt;
       for (let i = 0; i < 6; i++) {
         const mid = (lo + hi) * 0.5;
-        if (oy + dy * mid < Math.max(groundAt(ox + dx * mid, oz + dz * mid), WATER_Y)) hi = mid; else lo = mid;
+        const mx = ox + dx * mid, mz = oz + dz * mid;
+        if (oy + dy * mid < Math.max(groundAt(mx, mz), waterLevelAt(mx, mz))) hi = mid; else lo = mid;
       }
       best = lo;
-      this.hKind = groundAt(ox + dx * lo, oz + dz * lo) < WATER_Y ? WATER : GROUND;
+      const lx = ox + dx * lo, lz = oz + dz * lo;
+      this.hKind = groundAt(lx, lz) < waterLevelAt(lx, lz) ? WATER : GROUND;
       this.hnx = 0; this.hny = 1; this.hnz = 0;
       break;
     }
 
-    // (The other players' cars are not in the list: they come second.)
-    const others = this.net ? this.net.cars() : null;
-    for (let pass = 0; pass < (others ? 2 : 1); pass++) {
-      const cars = pass === 0 ? g.vehicles.list : others!;
+    // (The other players' cars are not in the list: they come second. Boats come last, and stop a round like a wall:
+    // nothing counts a boat's health.)
+    const others = this.net ? this.net.cars() : null, boats = g.player.boats;
+    for (let pass = 0; pass < 4; pass++) {
+      const cars: readonly Vehicle[] = pass === 0 ? g.vehicles.list : pass === 1 ? others ?? NO_CARS : pass === 2 ? boats.list : boats.ghosts;
+      const boat = pass >= 2;
       for (let i = 0; i < cars.length; i++) {
         const v = cars[i];
-        if (v === skip || v.sunk) continue;
-        const qx = ox - v.x, qy = oy - (v.y + 0.25), qz = oz - v.z;
+        if (v === skip || v.sunk || (boat && (v as { custom?: boolean }).custom)) continue;
+        const qx = ox - v.x, qy = oy - (v.y + (boat ? -0.3 : 0.25)), qz = oz - v.z;
         const along = -(qx * dx + qy * dy + qz * dz), R = v.hl + v.hw;
         if (along < -R || along > best + R || qx * qx + qy * qy + qz * qz - along * along > R * R) continue;
         // Into the car's own frame: z along its nose, x to its right.
         const s = Math.sin(v.h), c = Math.cos(v.h);
         const lz = qx * s + qz * c, lx = -qx * c + qz * s;
         const ldz = dx * s + dz * c, ldx = -dx * c + dz * s;
-        const top = v.spec.height - 0.25;
+        const top = boat ? 1.2 : v.spec.height - 0.25;
         let t0 = 0, t1 = best, axis = -1, sgn = 0;
         // Three slabs. `axis` is the one the ray came in through.
         let ok = true;
@@ -647,7 +654,7 @@ export class Weapons {
           if (t0 > t1) ok = false;
         }
         if (!ok || axis < 0 || t0 >= best) continue;
-        best = t0; this.hKind = CAR; this.hCar = v; this.hBody = null;
+        best = t0; this.hKind = boat ? WALL : CAR; this.hCar = boat ? null : v; this.hBody = null;
         if (axis === 1) { this.hnx = 0; this.hny = sgn; this.hnz = 0; }
         else if (axis === 0) { this.hnx = -c * sgn; this.hny = 0; this.hnz = s * sgn; }
         else { this.hnx = s * sgn; this.hny = 0; this.hnz = c * sgn; }
@@ -668,7 +675,9 @@ export class Weapons {
         const t = (-b - Math.sqrt(disc)) / a;
         if (t < 0 || t >= best) continue;
         const y = oy + dy * t;
-        if (y < o.y || y > o.y + (o.pose === 'sit' ? 1.35 : 1.78) * o.look.height) continue;
+        // A swimmer is drawn at the water's surface, whatever her y: only her head and shoulders are out of it.
+        const swim = o.pose === 'swim', y0 = swim ? waterLevelAt(o.x, o.z) - 0.5 : o.y;
+        if (y < y0 || y > y0 + (swim ? 0.85 : (o.pose === 'sit' ? 1.35 : 1.78) * o.look.height)) continue;
         best = t; this.hKind = BODY; this.hBody = o; this.hCar = null;
         this.hnx = -dx; this.hny = 0; this.hnz = -dz;
       }
@@ -818,7 +827,7 @@ export class Weapons {
       if (byPlayer) this.crime(down ? 'personDown' : 'shotPerson', o.x, o.z, down ? 1.5 : 1);
     }
     this.blame = 0;
-    if (far < radius && Math.abs(p.y - y) < radius && !shielded) {
+    if (far < radius && Math.abs(p.y - y) < radius && !shielded && !this.spareMe) {
       const f = 1 - far / radius;
       const nx = far > 0.1 ? (p.x - x) / far : 0, nz = far > 0.1 ? (p.z - z) / far : 1;
       this.from.x = x; this.from.y = y; this.from.z = z;
@@ -919,7 +928,9 @@ export class Weapons {
       }
       v.driver = null;
       v.vy += 4.5; v.yawRate += (this.rng.next() - 0.5) * 3;
+      this.spareMe = inside;
       this.explode(v.x, v.y + 0.7, v.z, BLAST_R, BLAST_DMG, byPlayer, 0, byPlayer ? 0 : this.theirs.get(v) ?? 0);
+      this.spareMe = false;
     }
   }
 

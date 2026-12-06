@@ -27,6 +27,8 @@ const POOL = 12;
 
 const spot = { x: 0, z: 0 };
 const boatSeat = new THREE.Vector3();
+const seatV = new THREE.Vector3();
+const seatE = new THREE.Euler(0, 0, 0, 'YXZ');
 
 /** Seat height above the car's road level for a kind: the cushion under the sitter's hips. */
 function cushion(kind: VehicleKind): number { return CUSHION[kind]; }
@@ -37,10 +39,13 @@ function place(v: Vehicle, across: number, along: number, up: number, out: { x: 
   // The driver's seat is level with the driver's door: doorPos says how far along the car that is.
   v.doorPos(1, spot);
   const a = (spot.x - v.x) * s + (spot.z - v.z) * c + along - (SEAT_BACK[v.spec.kind] ?? 0);
-  // Right of a car facing (s, c) is (-c, s).
-  out.x = v.x - c * across + s * a;
-  out.z = v.z + s * across + c * a;
-  out.y = v.y + cushion(v.spec.kind) + up;
+  // Turned with the body as vehicle.ts draws it (pitched up a ramp, rolled on a camber, up and down on its springs),
+  // so a seat on a slope is still inside the cabin. Local x is the car's left (right of a car facing (s, c) is (-c, s)).
+  const k = v as { lift?: number; susp?: number };
+  seatV.set(-across, cushion(v.spec.kind) + up, a).applyEuler(seatE.set(-v.pitch, v.h, v.roll, 'YXZ'));
+  out.x = v.x + seatV.x;
+  out.z = v.z + seatV.z;
+  out.y = v.y + (k.lift ?? 0) - (k.susp ?? 0) + seatV.y;
 }
 
 /** Where passenger seat i of car v is now: the point on the cushion under the sitter's hips. False if there is no such seat. */
@@ -74,6 +79,7 @@ export class Occupants {
   private readonly seats = new Map<Vehicle, Seat>();
   private readonly looks = new Map<number, Look>();
   private readonly cand: Vehicle[] = [];
+  private readonly gone: Seat[] = [];
   private readonly dist = new Map<Vehicle, number>();
   private stamp = 0;
   private readonly at = { x: 0, y: 0, z: 0 };
@@ -142,18 +148,19 @@ export class Occupants {
     cand.length = 0; dist.clear();
     // The car whose cab the camera is in (fx/cabView.ts): its driver's head would be where the lens is.
     const inCab = g.cam.hiddenDriver();
-    const look = (list: readonly Vehicle[]): void => {
-      for (const v of list) {
+    for (let pass = 0; pass < 2; pass++) {
+      for (const v of pass ? g.vehicles.ghostList : g.vehicles.list) {
         const dx = v.x - eye.x, dy = v.y - eye.y, dz = v.z - eye.z, d = dx * dx + dy * dy + dz * dz;
         if (d < r2 && v !== inCab && (this.on || isCycleKind(v.spec.kind)) && this.driven(v)) { cand.push(v); dist.set(v, d); }
       }
-    };
-    look(g.vehicles.list);
-    look(g.vehicles.ghostList);
+    }
     if (cand.length > POOL) { cand.sort((a, b) => dist.get(a)! - dist.get(b)!); cand.length = POOL; }
     // The ones already seated keep their bodies; the rest take free ones.
     for (const v of cand) { const s = this.seats.get(v); if (s) s.stamp = st; }
-    for (const s of [...this.seats.values()]) if (s.stamp !== st) this.release(s);
+    const gone = this.gone;
+    gone.length = 0;
+    for (const s of this.seats.values()) if (s.stamp !== st) gone.push(s);
+    for (const s of gone) this.release(s);
     for (const v of cand) {
       let s = this.seats.get(v);
       if (!s) { s = { v, p: this.body(), stamp: st }; this.seats.set(v, s); }

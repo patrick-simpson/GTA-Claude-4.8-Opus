@@ -36,8 +36,9 @@ import { seaClock, seaSlope, seaY } from '../world/sea';
 import { waterLevelAt } from '../world/mainland';
 import { SPECS, type VehicleKind, type VehicleSpec } from './vehicleSpecs';
 
-const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
-const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+// (Written so a NaN comes out as the low end rather than poisoning a hull's state for good.)
+const clamp = (v: number, a: number, b: number): number => (!(v >= a) ? a : v > b ? b : v);
+const clamp01 = (v: number): number => (!(v >= 0) ? 0 : v > 1 ? 1 : v);
 const G = 9.81;
 const STEP = 1 / 120;
 
@@ -93,8 +94,16 @@ const RAMP_SPOTS: readonly { x: number; z: number; h: number }[] = [
 ];
 const RAMP_LEN = 9, RAMP_W = 5.2, RAMP_TALL = 1.9;
 
-/** The water's surface at a point: the swell on the open sea, the mainland's river (a step above it) in the river. */
-const surfaceY = (x: number, z: number): number => (z < -860 ? waterLevelAt(x, z) : seaY(x, z));
+/**
+ * The water's surface at a point: the swell on the open sea, the mainland's pond and upper river (a step above it)
+ * where those are. Everything that floats or splashes asks this, not the sea alone.
+ */
+const surfaceY = (x: number, z: number, t = seaClock.t): number => {
+  const wl = levelY(x, z);
+  return wl > WATER_Y ? wl : seaY(x, z, t);
+};
+/** The still water's level at a point, without the swell. */
+const levelY = (x: number, z: number): number => (z < -860 ? waterLevelAt(x, z) : WATER_Y);
 
 const WAKE_N = 96, WAKE_LIFE = 9;
 
@@ -305,6 +314,18 @@ void main() {
 }`;
 
 const P0 = new THREE.Vector3();
+const _eul = new THREE.Euler();
+const _pt = { x: 0, z: 0 };
+
+/** Free a stand-in's geometry and materials (they are its own: Boats.mat makes a fresh one each time). */
+function dropStandIn(o: THREE.Object3D): void {
+  o.traverse((m) => {
+    const mesh = m as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry.dispose();
+    for (const x of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) x.dispose();
+  });
+}
 
 export class Boat implements Vehicle {
   readonly hull: Hull;
@@ -349,7 +370,7 @@ export class Boat implements Vehicle {
     this.seatX = this.hull.seats[0][0];
     this.home = HOMES[kind];
     this.x = this.home.x; this.z = this.home.z; this.h = this.home.h;
-    this.y = seaY(this.x, this.z);
+    this.y = surfaceY(this.x, this.z);
     this.wake = new Wake(scene, wakeMat);
     scene.add(this.obj);
   }
@@ -367,14 +388,14 @@ export class Boat implements Vehicle {
   /** A seat in world space: [across, along, up] from the hull's middle, turned with the hull. */
   seatPos(i: number, out: THREE.Vector3): THREE.Vector3 {
     const st = this.hull.seats[Math.min(i, this.hull.seats.length - 1)];
-    out.set(st[0], st[2], st[1]).applyEuler(new THREE.Euler(-this.pitch, this.h, this.roll, 'YXZ'));
+    out.set(st[0], st[2], st[1]).applyEuler(_eul.set(-this.pitch, this.h, this.roll, 'YXZ'));
     return out.set(this.x + out.x, this.y + out.y, this.z + out.z);
   }
 
   /** Back to its mooring, at rest. */
   moor(): void {
     this.x = this.home.x; this.z = this.home.z; this.h = this.home.h;
-    this.y = seaY(this.x, this.z);
+    this.y = surfaceY(this.x, this.z);
     this.vx = this.vy = this.vz = this.yawRate = this.pitch = this.roll = this.pitchV = this.rollV = 0;
     this.awayT = 0; this.onRamp = null;
     this.wake.cut();
@@ -466,7 +487,7 @@ export class Boats {
   ghostPose(b: Boat, x: number, y: number, z: number, yaw: number, pitch: number, roll: number, dt: number): void {
     if (dt > 0) { b.vx = (x - b.x) / dt; b.vz = (z - b.z) / dt; b.vy = (y - b.y) / dt; }
     b.x = x; b.y = y; b.z = z; b.h = yaw; b.pitch = pitch; b.roll = roll;
-    b.wet = y - seaY(x, z) < 0.6 ? 1 : 0;
+    b.wet = y - surfaceY(x, z) < 0.6 ? 1 : 0;
     b.plane = clamp01((Math.hypot(b.vx, b.vz) - b.spec.topSpeed * 0.28) / (b.spec.topSpeed * 0.25));
     this.pose(b);
   }
@@ -486,7 +507,16 @@ export class Boats {
     this.game.scene.remove(b.obj, b.wake.mesh);
     flip.remove(b.wake.pos); flip.remove(b.wake.aw);
     b.wake.mesh.geometry.dispose();
+    // Its own paint goes with it (the rest of the model's materials are shared), and so does a stand-in.
+    const paint = this.paint.get(b) as THREE.MeshStandardMaterial | undefined;
+    if (paint) {
+      paint.dispose();
+      const k = this.loadedMats.indexOf(paint);
+      if (k >= 0) this.loadedMats.splice(k, 1);
+    }
     this.paint.delete(b);
+    const old = b.obj.getObjectByName('standin');
+    if (old) dropStandIn(old);
   }
 
   // ── Frame ──────────────────────────────────────────────────────────────────
@@ -551,7 +581,7 @@ export class Boats {
       const px = b.x + fx * az + lx * ax, pz = b.z + fz * az + lz * ax;
       const bottom = b.y + az * sinP + ax * sinR - draft;
       seaSlope(px, pz, this.sl, t);
-      const surf = seaY(px, pz, t) + az * sinB + ax * sinL;
+      const surf = surfaceY(px, pz, t) + az * sinB + ax * sinL;
       const e = surf - bottom;
       mA2 += w * (az - H.azm) ** 2; mX2 += w * ax * ax;
       if (e > 0) {
@@ -573,6 +603,17 @@ export class Boats {
     for (const r of this.ramps) {
       const top = rampAt(r, b.x, b.z);
       if (top > rampTop) { rampTop = top; ramp = r; }
+    }
+    // The middle is not on one, but the bow or the stern may already be into a ramp's side or back: the hull is
+    // half its length, and that half went through the face before. Those meet it as a wall, as the middle would.
+    if (!ramp) {
+      const reach = b.hl - 0.3, bottom = b.y - draft * 0.6;
+      for (let e = -1; e <= 1 && !ramp; e += 2) {
+        for (const r of this.ramps) {
+          const top = rampAt(r, b.x + fx * reach * e, b.z + fz * reach * e);
+          if (r !== b.onRamp && top > -Infinity && bottom < top - 0.6) { rampTop = top; ramp = r; break; }
+        }
+      }
     }
     if (ramp && rampTop > -Infinity) {
       const bottom = b.y - draft * 0.6;
@@ -674,8 +715,11 @@ export class Boats {
     b.x += b.vx * dt; b.z += b.vz * dt;
 
     // ── Land, the pier and anything else solid ──
-    if (groundAt(b.x, b.z) > WATER_Y - 0.15) {
-      // Dry land (or the pier's deck) under the middle: no further. The bottom has already slowed it.
+    // Dry land (or the pier's deck) under the middle: no further. The bottom has already slowed it. Not for a hull
+    // jumping clear over it, and never back to a spot no wetter than this one, which held a boat pushed onto a
+    // shallow there for good.
+    const gnd = groundAt(b.x, b.z);
+    if (gnd > levelY(b.x, b.z) - 0.15 && b.y - draft < gnd + 0.15 && gnd > groundAt(ox, oz)) {
       b.x = ox; b.z = oz;
       b.vx *= -0.2; b.vz *= -0.2;
     }
@@ -683,7 +727,8 @@ export class Boats {
     for (const end of [1, -1]) {
       const along = end * (b.hl - b.hw * 0.8);
       P0.set(b.x + ns * along, 0, b.z + nc * along);
-      const qx = P0.x, qz = P0.z, p = { x: qx, z: qz };
+      const qx = P0.x, qz = P0.z, p = _pt;
+      p.x = qx; p.z = qz;
       if (col.resolveCircle(p, b.hw * 0.9, b.y + 0.4)) {
         const dx = p.x - qx, dz = p.z - qz, dl = Math.hypot(dx, dz);
         if (dl > 1e-5) {
@@ -701,7 +746,7 @@ export class Boats {
   private landed(b: Boat, v: number): void {
     const g = this.game, big = v > 6.5;
     if (b.driver === 'player') g.cam.shake(clamp(v / 22, 0.08, 0.55));
-    const y = seaY(b.x, b.z);
+    const y = surfaceY(b.x, b.z);
     const n = Math.round(clamp(v * 3, 6, 40));
     this.spray.emit(b.x, y, b.z, b.vx * 0.3, 3 + v * 0.6, b.vz * 0.3, n, b.hull.spray * 1.4);
     if (big) g.emit('splash', { x: b.x, z: b.z, big: v > 10 });
@@ -855,7 +900,7 @@ export class Boats {
       lod.addLevel(c, this.low ? 0 : at[Math.min(i, at.length - 1)]);
     });
     const old = into.getObjectByName('standin');
-    if (old) into.remove(old);
+    if (old) { into.remove(old); dropStandIn(old); }
     into.add(lod);
   }
 }
