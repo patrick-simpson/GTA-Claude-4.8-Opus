@@ -8,4 +8,8 @@ dist/
 
 # Test output and throwaway harness pages
 shots/
+
+# Python bytecode
+__pycache__/
+*.pyc
 scratch/
