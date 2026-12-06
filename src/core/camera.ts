@@ -303,7 +303,7 @@ export class CameraRig implements CameraApi {
     if (this.cabFor !== v) {
       this.cabFor = v; if (this.cabv) this.leaveCab();
       // A train passenger starts at the window seat (audit H item 1): the chase view of a 3 m "seat" is the roof.
-      if (v.id === 9700 && this.cab.stages(v) > 1) { this.zoom = ZOOM.length - 1; this.cycleView(v, 2); this.cycleView(v, 2); }
+      if (v.id === 9700 && this.cab.stages(v) > 1) { this.zoom = ZOOM.length - 1; this.cycleView(v, 2, true); this.cycleView(v, 2); }
     }
     if (inp.hit('camera')) this.cycleView(v, this.cab.stages(v));
 
@@ -412,7 +412,7 @@ export class CameraRig implements CameraApi {
   }
 
   /** The camera key at the wheel: chase, far, close, then (where the vehicle has one) the cab view, then round again. */
-  private cycleView(v: Vehicle, stages: number): void {
+  private cycleView(v: Vehicle, stages: number, quiet = false): void {
     const start = (): void => { Object.assign(this.from, this.out); this.blendT = 0; this.blendDur = BLEND; this.swoop = false; };
     if (this.cabv > 0) {
       start();
@@ -427,7 +427,7 @@ export class CameraRig implements CameraApi {
     }
     if (this.cabv > 0) {
       this.freeYaw = 0; this.freePitch = 0; this.inherited = false; this.lookIdle = 0;
-      this.game.hud.toast(this.cab.name(v, this.cabv), 1.6);
+      if (!quiet) this.game.hud.toast(this.cab.name(v, this.cabv), 1.6);
     }
   }
 

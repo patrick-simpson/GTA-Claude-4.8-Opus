@@ -294,7 +294,7 @@ class Pool {
       const ag = age[i] + dt;
       if (ag >= L) { life[i] = 0; this.live--; continue; }
       age[i] = ag;
-      const dk = Math.min(drag[i] * dt, 1), w = wind[i];
+      const dk = 1 - Math.exp(-drag[i] * dt), w = wind[i];
       let x = vx[i], y = vy[i] - grav[i] * dt, z = vz[i];
       x += (wx * w - x) * dk; y -= y * dk; z += (wz * w - z) * dk;
       let Y = py[i] + y * dt;
@@ -416,7 +416,9 @@ export class Fx {
 
     const lightV = this.uni.uLightV.value as THREE.Vector3, res = this.uni.uRes.value as THREE.Vector2, nf = this.uni.uNearFar.value as THREE.Vector2;
     // Uniforms that depend on the camera of the pass actually being drawn.
-    this.A.mesh.onBeforeRender = (renderer, _scene, camera): void => {
+    // Both pools share these uniforms, so both set them: with pool A empty (and hidden) pool B's sparks and flashes
+    // would otherwise draw with a stale light direction and a depth texture left over from an earlier pass or size.
+    const before = (renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera): void => {
       lightV.copy(game.sky.lightDir).transformDirection(camera.matrixWorldInverse);
       if (!soft) return;
       const rt = renderer.getRenderTarget();
@@ -427,6 +429,8 @@ export class Fx {
       this.uni.uSoft.value = ok ? 1 : 0;
       if (ok) { res.set(rt.width, rt.height); nf.set(cam.near, cam.far); }
     };
+    this.A.mesh.onBeforeRender = before;
+    this.B.mesh.onBeforeRender = before;
 
     for (let i = 0; i < 6; i++) this.geysers.push({ x: 0, y: 0, z: 0, t: 0, acc: 0 });
     for (let i = 0; i < 16; i++) {

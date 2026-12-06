@@ -23,9 +23,13 @@ const LANES = 4;
 /** The worker: fetch a file, say now and then how much of it is in, hand the bytes over without copying them. */
 const WORKER = `onmessage = async (e) => {
   const { id, url, priority } = e.data;
+  // A connection that goes quiet for 30 s is given up, so four stalled files cannot hold every lane for good. Idle, not total: a big file on a slow link keeps going.
+  const ctl = new AbortController(); let idle = 0;
+  const kick = () => { clearTimeout(idle); idle = setTimeout(() => ctl.abort(), 30000); };
   try {
-    const res = await fetch(url, { priority });
-    if (!res.ok) { postMessage({ id, done: true }); return; }
+    kick();
+    const res = await fetch(url, { priority, signal: ctl.signal });
+    if (!res.ok) { clearTimeout(idle); postMessage({ id, done: true }); return; }
     const type = res.headers.get('content-type') || '';
     const reader = res.body && res.body.getReader();
     if (!reader) { const b = await res.arrayBuffer(); postMessage({ id, done: true, buf: b, got: b.byteLength, type }, [b]); return; }
@@ -33,14 +37,16 @@ const WORKER = `onmessage = async (e) => {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
+      kick();
       parts.push(value); got += value.byteLength;
       const now = performance.now();
       if (now - told > 90) { told = now; postMessage({ id, got }); }
     }
+    clearTimeout(idle);
     const out = new Uint8Array(got); let o = 0;
     for (const p of parts) { out.set(p, o); o += p.byteLength; }
     postMessage({ id, done: true, buf: out.buffer, got, type }, [out.buffer]);
-  } catch (err) { postMessage({ id, done: true }); }
+  } catch (err) { clearTimeout(idle); postMessage({ id, done: true }); }
 };`;
 
 interface Item {
@@ -146,24 +152,32 @@ class Assets {
 
   /** The same on the page's own thread. Never throws: a file that is missing or cut short is null. */
   private async direct(it: Item): Promise<ArrayBuffer | null> {
+    // Idle, not total, as in the worker: a stalled connection is given up after 30 s, a slow one is let finish.
+    const ctl = new AbortController();
+    let idle = 0;
+    const kick = (): void => { clearTimeout(idle); idle = window.setTimeout(() => ctl.abort(), 30000); };
     try {
       it.got = 0;
-      const res = await fetch(it.url, { priority: it.opening ? 'high' : 'low' } as RequestInit);
-      if (!res.ok) return null;
+      kick();
+      const res = await fetch(it.url, { priority: it.opening ? 'high' : 'low', signal: ctl.signal } as RequestInit);
+      if (!res.ok) { clearTimeout(idle); return null; }
       it.type = res.headers.get('content-type') ?? '';
       const reader = res.body?.getReader();
-      if (!reader) { const b = await res.arrayBuffer(); it.got = b.byteLength; return b; }
+      if (!reader) { const b = await res.arrayBuffer(); clearTimeout(idle); it.got = b.byteLength; return b; }
       const parts: Uint8Array[] = [];
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
+        kick();
         parts.push(value); it.got += value.byteLength;
       }
+      clearTimeout(idle);
       const out = new Uint8Array(it.got);
       let o = 0;
       for (const p of parts) { out.set(p, o); o += p.byteLength; }
       return out.buffer;
     } catch {
+      clearTimeout(idle);
       it.got = 0;
       return null;
     }

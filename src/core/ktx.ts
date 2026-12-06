@@ -43,7 +43,7 @@ export function ktx2Loader(): KTX2Loader | null {
   if (loader !== undefined) return loader;
   try {
     const cv = document.createElement('canvas');
-    const gl = cv.getContext('webgl2');
+    const gl = cv.getContext('webgl2', { powerPreference: 'high-performance' }); // the game's own card, not the integrated one
     const has = (n: string): boolean => !!gl && (!!gl.getExtension(n) || !!gl.getExtension('WEBKIT_' + n));
     // The few lines of a renderer that detectSupport reads.
     const fake = { extensions: { has } } as unknown as THREE.WebGLRenderer;
