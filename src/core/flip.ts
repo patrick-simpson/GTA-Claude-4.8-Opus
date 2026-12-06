@@ -13,6 +13,7 @@
 // changes with sendRange(), or with needsUpdate on the attribute you registered. Game.render() calls flip.swap()
 // once per picture. Anything rewritten every frame that is NOT registered puts the whole frame back in step.
 
+import { BufferAttribute as Attr, InstancedBufferAttribute as InstAttr } from 'three';
 import type { BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedMesh } from 'three';
 
 interface Rec {
@@ -48,9 +49,10 @@ class BufferFlip {
   /** `put` hangs one copy or the other wherever the renderer reads it from. */
   add(a: BufferAttribute, put: (x: BufferAttribute) => void): void {
     if (this.recs.has(a)) return;
-    const b = a.clone();
-    // clone() copies the numbers; the twin must share them.
-    b.array = a.array;
+    // A twin over the same numbers. (clone() would copy the whole array only to have it thrown away.)
+    const ia = a as InstancedBufferAttribute;
+    const b = ia.isInstancedBufferAttribute ? new InstAttr(a.array, a.itemSize, a.normalized, ia.meshPerAttribute) : new Attr(a.array, a.itemSize, a.normalized);
+    b.name = a.name; b.usage = a.usage; b.gpuType = a.gpuType;
     MASTER.set(b, a);
     this.recs.set(a, { a, b, onB: false, seen: a.version, prev: 0, put });
   }

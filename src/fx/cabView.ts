@@ -235,6 +235,8 @@ export class CabView {
   private lastGear = '';
   /** The train whose locomotive is not drawn, for the cab view. */
   private shellOff: import('../world/train').Train | null = null;
+  /** The shell to hide once the lens is inside the cab (setVisible), not while it is still swinging in. */
+  private shellWant: import('../world/train').Train | null = null;
 
   constructor(private readonly game: Game) {}
 
@@ -334,8 +336,8 @@ export class CabView {
     e.h = h; e.look = look; e.pitch = pitch * calm; e.roll = roll * calm; e.bodyPitch = pitch; e.bodyRoll = roll; e.fov = fov; e.tilt = rig === 'scooter' ? -0.22 : rig === 'bike' ? -0.17 : 0; e.v = v; e.rig = rig;
     this.rpmFrame(v, dt);
     // The locomotive's shell is solid, windows painted on: it is not drawn while the camera is in its cab.
-    const shell = rig === 'loco' && trains.cur;
-    if (shell !== this.shellOff) { if (this.shellOff) this.shellOff.cabHide(false); this.shellOff = shell || null; if (shell) shell.cabHide(true); }
+    const shell = (rig === 'loco' && trains.cur) || null;
+    if (shell !== this.shellWant) { this.shellWant = shell; if (this.shellOff && this.shellOff !== shell) { this.shellOff.cabHide(false); this.shellOff = null; } }
     return true;
   }
 
@@ -373,10 +375,16 @@ export class CabView {
   }
 
   /** Turn the interior off or on (the camera rig does while a replay has the lens). */
-  setVisible(on: boolean): void { if (this.cur) this.cur.root.visible = on; }
+  setVisible(on: boolean): void {
+    if (this.cur) this.cur.root.visible = on;
+    // The loco's shell goes when the interior shows, and not before: during the blend in it would leave a hole.
+    const s = on ? this.shellWant : null;
+    if (s !== this.shellOff) { if (this.shellOff) this.shellOff.cabHide(false); this.shellOff = s; if (s) s.cabHide(true); }
+  }
 
   hide(): void {
     if (this.shellOff) { this.shellOff.cabHide(false); this.shellOff = null; }
+    this.shellWant = null;
     if (this.inside) (this.inside as unknown as { cab?: boolean }).cab = false;
     if (this.cur) this.cur.root.visible = false;
     this.curKey = '';
@@ -641,6 +649,6 @@ export class CabView {
       const sp = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.34, 0.012), MAT.wheel); sp.rotation.z = a; turn.add(sp);
     }
     r.add(piv);
-    parts.steer = null;
+    parts.steer = turn; parts.steerGain = 1.6;
   }
 }
