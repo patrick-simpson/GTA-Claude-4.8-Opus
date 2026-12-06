@@ -705,13 +705,14 @@ export class Christmas {
     if (!pm) return;
     const found = save.data.best[FOUND_KEY] ?? 0, m = new THREE.Matrix4(), c = new THREE.Color();
     this.stats.found = popcount(found);
-    const tints = [0x1f7a3a, 0xb3121b, 0x2c6db3, 0x7a2cb3, 0xd4a72c];
     for (let i = 0; i < PRESENTS; i++) {
       const p = this.presents[i];
       if (!p || found & (1 << i)) m.makeScale(0, 0, 0);
       else m.makeRotationY(hash(i) * TAU).scale(new THREE.Vector3(1.3, 1.3, 1.3)).setPosition(p.x, p.y + 0.02, p.z);
       pm.setMatrixAt(i, m);
-      pm.setColorAt(i, c.setHex(0xffffff).lerp(new THREE.Color(tints[i % tints.length]), 0.0));
+      // White: the model's own green wrap and gold ribbon. An instance colour multiplies both, so a tint can only darken
+      // the green (a red tint gave a black box); varied wraps would need a second wrap colour in the model.
+      pm.setColorAt(i, c.setHex(0xffffff));
     }
     pm.instanceMatrix.needsUpdate = true;
     pm.computeBoundingSphere();

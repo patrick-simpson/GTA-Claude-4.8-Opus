@@ -254,7 +254,8 @@ export class SpeedScanInterior {
     };
     // About two sofa seats in five taken; every desk listed has someone at it.
     for (const [i, [x, y, z, h, kind]] of d.seats.entries()) { if (kind === 'bench' && ((i * 0.618) % 1) < 0.58) continue; const p = spawn(x, y + (kind === 'desk' ? 0.47 : 0.42), z, h + Math.PI); /* hips on the seat (chairs 0.5, sofas 0.45), as the casino seats people; turned half round: speedscan_int.py head() is atan2(-dx, -dz), the old form */ p.pose = 'sit'; p.bench = kind !== 'desk'; this.still.push(p); }
-    for (const [x, y, z, h] of d.stands) { const p = spawn(x, y, z, h); p.pose = 'stand'; this.still.push(p); }
+    // Turned half round as the seats are: the same head() made both (the guard had his back to his podium).
+    for (const [x, y, z, h] of d.stands) { const p = spawn(x, y, z, h + Math.PI); p.pose = 'stand'; this.still.push(p); }
     d.walks.forEach((path, i) => {
       const y = i < 3 ? LEVELS[0].y : OFFICE_Y;
       const p = spawn(path[0][0], y, path[0][1], 0); p.pose = 'stand';

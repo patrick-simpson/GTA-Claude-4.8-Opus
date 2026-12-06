@@ -274,21 +274,38 @@ export class Flood implements WorldPart {
     st.ms = performance.now() - t0;
   }
 
-  /** Close the mainland streets the water is over; give back the ones it has left. */
+  /**
+   * Close the mainland streets the water is over; give back the ones it has left. Traffic drives the new street graph
+   * (plan.streets) by default, so its edges are the ones that matter; the old grid's are kept for ?streets=old.
+   */
   private roads(level: number): void {
     const plan = this.game.plan;
     if (!plan) return;
-    for (const e of plan.edges) {
-      if (!e.land) continue;
-      const a = plan.nodes[e.a], b = plan.nodes[e.b];
-      let wet = false;
+    const graph = plan.streets;
+    if (graph) for (let k = graph.isle.edges; k < graph.edges.length; k++) this.road(graph.edges[k], graph.nodes, level);
+    if (plan.edges !== graph?.edges) for (const e of plan.edges) this.road(e, plan.nodes, level);
+    this.stats.closed = this.shut.size;
+  }
+
+  private road(e: Edge, nodes: readonly { x: number; z: number }[], level: number): void {
+    if (!e.land || e.deck) return;
+    let wet = false;
+    if (e.pts && e.pts.length >= 4) {
+      // A curved street: its centreline points, and between them every ~20 m.
+      const p = e.pts;
+      for (let i = 0; i + 2 < p.length && !wet; i += 2) {
+        const n = Math.max(1, Math.ceil(Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]) / 20));
+        for (let j = 0; j <= n; j++) if (floodDepth(p[i] + (p[i + 2] - p[i]) * j / n, p[i + 1] + (p[i + 3] - p[i + 1]) * j / n, level) > 0.12) { wet = true; break; }
+      }
+    } else {
+      const a = nodes[e.a], b = nodes[e.b];
       for (const t of [0, 0.25, 0.5, 0.75, 1]) {
         if (floodDepth(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, level) > 0.12) { wet = true; break; }
       }
-      if (wet && !this.shut.has(e)) { this.shut.set(e, e.closed); e.closed = true; }
-      else if (!wet && this.shut.has(e)) { e.closed = this.shut.get(e)!; this.shut.delete(e); }
     }
-    this.stats.closed = this.shut.size;
+    // Shut every pass, not only the first: progress.ts can open streets (a new stage) while the water is up.
+    if (wet) { if (!this.shut.has(e)) this.shut.set(e, e.closed); e.closed = true; }
+    else if (this.shut.has(e)) { e.closed = this.shut.get(e)!; this.shut.delete(e); }
   }
 
   private end(): void {

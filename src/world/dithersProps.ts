@@ -145,7 +145,7 @@ export function buildCampusProps(game: Game, parent: THREE.Object3D, env: THREE.
         }
         if (bacc > BENCH_GAP && benchM.length < 110) {
           const ox = x + tz * 2.3, oz = z - tx * 2.3;
-          if (campusFree(ox, oz, 1.0) && offRoad(ox, oz, 1)) { q.setFromAxisAngle(UP, Math.atan2(-tz, tx) + Math.PI / 2 * 0 + Math.PI); benchM.push(new THREE.Matrix4().compose(new THREE.Vector3(ox, groundAt(ox, oz) + 0.02, oz), q.setFromAxisAngle(UP, Math.atan2(tx, tz) - Math.PI / 2), new THREE.Vector3(1, 1, 1))); bacc = 0; }
+          if (campusFree(ox, oz, 1.0) && offRoad(ox, oz, 1)) { benchM.push(new THREE.Matrix4().compose(new THREE.Vector3(ox, groundAt(ox, oz) + 0.02, oz), q.setFromAxisAngle(UP, Math.atan2(tx, tz) - Math.PI / 2), new THREE.Vector3(1, 1, 1))); bacc = 0; }
         }
       }
     }

@@ -101,7 +101,7 @@ export class LeaderBillboard {
       c.font = `800 50px ${HEAD}`;
       fit(c, r.name, 84, y, 600);
       c.textAlign = 'right'; c.font = `700 46px ${MONO}`;
-      fit2(c, p.fmt(r.v), W - 36, y, 300);
+      fit(c, p.fmt(r.v), W - 36, y, 300);
     });
     // Footer: your own, and the stamp.
     c.textAlign = 'left'; c.fillStyle = INK; c.font = `600 30px ${MONO}`;
@@ -117,15 +117,8 @@ export class LeaderBillboard {
   }
 }
 
-/** Text squeezed to fit `maxW`. */
+/** Text squeezed to fit `maxW` (at the context's own alignment, left or right). */
 function fit(c: CanvasRenderingContext2D, s: string, x: number, y: number, maxW: number): void {
-  const w = c.measureText(s).width;
-  if (w <= maxW) { c.fillText(s, x, y); return; }
-  c.save(); c.translate(x, y); c.scale(maxW / w, 1); c.fillText(s, 0, 0); c.restore();
-}
-
-/** Right-aligned text squeezed to fit `maxW`. */
-function fit2(c: CanvasRenderingContext2D, s: string, x: number, y: number, maxW: number): void {
   const w = c.measureText(s).width;
   if (w <= maxW) { c.fillText(s, x, y); return; }
   c.save(); c.translate(x, y); c.scale(maxW / w, 1); c.fillText(s, 0, 0); c.restore();
