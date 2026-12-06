@@ -204,6 +204,14 @@ export class MainKit {
   }
 
   solid(r: Rect, top: number, base = 0): void { this.game.col.addBox(r.x0, r.z0, r.x1, r.z1, top, base); }
+  /**
+   * Collision under gableRoof(r, y, rise, alongX): one box up to the roof's height 0.9 m in from the eaves (at most 60%
+   * of the rise). At 60% everywhere it stood 1-2 m out past the sloping roof (overhang check).
+   */
+  roofSolid(r: Rect, y: number, rise: number, alongX: boolean, base = 0): void {
+    const half = (alongX ? r.z1 - r.z0 : r.x1 - r.x0) / 2;
+    this.solid(r, y + rise * Math.min(0.6, 0.9 / Math.max(half, 0.9)), base);
+  }
 
   // ── Quads on a frame ───────────────────────────────────────────────────────
 
@@ -1860,7 +1868,8 @@ class Builder {
     // The porches: a deck to each floor and a roof over the top one, on posts the full height.
     const half = w > 7.7 && rng.chance(0.4);
     const pa = half && !mir ? w / 2 - 0.2 : 0.15, pb = half && mir ? w / 2 + 0.2 : w - 0.15;
-    k.solid(frect(f, pa, pb, 0, pd), top, y - 1);
+    // Each deck with its rail, and the porch roof: one block to the roof stood in the open air between the decks.
+    for (let fl = 0; fl <= 3; fl++) { const yy = y + base + fl * FH; k.solid(frect(f, pa, pb, 0, pd), fl === 3 ? top : yy + (k.low ? 0.1 : 0.95), fl ? yy - 0.2 : y - 1); }
     for (let fl = 0; fl <= 3; fl++) { const yy = y + base + fl * FH; k.fbox(f, pa, pb, 0, pd + (fl === 3 ? 0.2 : 0), yy - 0.2, yy, fl === 3 ? trim : 0xa9a69b, 7); }
     for (const s of half ? [pa + 0.1, pb - 0.1] : [pa + 0.1, (pa + pb) / 2, pb - 0.1]) k.fbox(f, s - 0.08, s + 0.08, pd - 0.2, pd - 0.04, y + base, top - 0.2, trim, 4);
     k.vq(k.F, f, pa, pb, y, y + base - 0.2, pd - 0.03, 0x6b6a64);
@@ -1892,7 +1901,7 @@ class Builder {
     const hex = rng.pick(PAINT), trim = rng.chance(0.8) ? WHITE : dim(hex, 0.62), shade = rng.range(0.9, 1.04), roof = rng.pick(ROOF);
     const FH = 2.75, base = 0.5, floors = rng.chance(0.8) ? 2 : 1, top = y + base + floors * FH;
     const front = rng.chance(0.6), rise = (front ? w : D) * (floors === 1 ? 0.42 : 0.36), pd = 1.8;
-    k.solid(br, top + rise * 0.6, y - 1);
+    k.roofSolid(br, top, rise, front ? (face & 1) === 1 : (face & 1) === 0, y - 1);
     const sd = this.shell(br, face, y, base, FH, floors, hex, trim, shade, rng, mir, 1);
     k.gableRoof(br, top, rise, front ? (face & 1) === 1 : (face & 1) === 0, 0.35, roof, hex, ROW.clap, shade);
     if (front) k.piece(f, w / 2 - 0.36, 0.72, top + 0.3, 1.25, 0.03, ROW.house, rng.int(0, 31), trim);
@@ -1900,7 +1909,8 @@ class Builder {
 
     const half = rng.chance(0.45), yr = y + base + 2.45, boarded = rng.chance(0.25);
     const pa = half && !mir ? w / 2 - 0.2 : 0.1, pb = half && mir ? w / 2 + 0.2 : w - 0.1;
-    k.solid(frect(f, pa, pb, 0, pd), yr + 0.4, y - 1);
+    // The deck with its rail; one block to the porch roof filled the open porch (overhang check). The roof itself has none.
+    k.solid(frect(f, pa, pb, 0, pd), y + base + (k.low ? 0.1 : 0.95), y - 1);
     k.fbox(f, pa, pb, 0, pd, y + base - 0.2, y + base, 0xa9a69b, 7);
     k.vq(k.F, f, pa, pb, y, y + base - 0.2, pd - 0.03, 0x6b6a64);
     for (const s of half ? [pa + 0.1, pb - 0.1] : [pa + 0.1, (pa + pb) / 2, pb - 0.1]) k.fbox(f, s - 0.07, s + 0.07, pd - 0.18, pd - 0.04, y + base, yr, trim, 4);
@@ -1915,7 +1925,7 @@ class Builder {
   /** A one-car garage or shed: clapboard, a lift door on `face`, a low gable. */
   private garage(r: Rect, face: number, y: number, rng: RNG): void {
     const k = this.k, hex = rng.pick(PAINT), h = 2.5, sh = rng.range(0.85, 1);
-    k.solid(r, y + h + 0.6, y - 1);
+    k.roofSolid(r, y + h, 0.9, (face & 1) === 1, y - 1);
     for (let s = 0; s < 4; s++) { const f = frameOf(r, face + s); k.band(f, 0, f.len, y, y + h, hex, ROW.clap, y, sh); }
     const f = frameOf(r, face);
     k.piece(f, f.len / 2 - 1.2, 2.4, y, 2.1, 0.03, ROW.door, MWALL.doors.garage, 0xf0ece0);
@@ -1963,7 +1973,7 @@ class Builder {
     }
     const k = this.k, L = frameOf(lot, face), w = 10, SB = 6, D = Math.min(18, L.depth - SB - 1.5), s0 = (L.len - w) / 2;
     const br = cut(lot, face, s0, s0 + w, SB, SB + D), f = frameOf(br, face), hex = 0xefece2, top = y + 7;
-    k.solid(br, top + 3, y - 1);
+    k.roofSolid(br, top, 4.6, (face & 1) === 1, y - 1);
     for (let s = 0; s < 4; s++) {
       const sf = frameOf(br, face + s);
       k.vq(k.F, sf, 0, sf.len, y - 0.3, y + 0.6, 0, 0x8f8d86);

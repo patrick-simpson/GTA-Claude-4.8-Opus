@@ -48,6 +48,7 @@ import type { Mover } from '../sim/peds';
 import { assets } from '../core/assets';
 import { kid } from '../core/kid';
 import { groundAt } from './plan';
+import { obbSlices } from './obbSlices';
 import { MAIN_Y, RAIL, RAIL_TRESTLE } from './mainland';
 import { STREETS_NEW } from './streets';
 import { RAILWAY, RAIL_DECK_Y, RAIL_TAIL_S, HALT_STOP_HEAD, onRailDeck, railNear } from './railway';
@@ -486,12 +487,20 @@ export class Train implements WorldPart {
       }
       flush();
     };
+    /** Collision for a box drawn w wide by d long at heading h (geo.box's yaw), cut to its real turned footprint (obbSlices). */
+    const solid = (x: number, z: number, w: number, d: number, h: number, top: number, bottom: number): void => {
+      const rx = Math.cos(h) * w / 2, rz = -Math.sin(h) * w / 2, fx = Math.sin(h) * d / 2, fz = Math.cos(h) * d / 2;
+      obbSlices([x - rx - fx, z - rz - fz, x + rx - fx, z + rz - fz, x + rx + fx, z + rz + fz, x - rx + fx, z - rz + fz],
+        (x0, z0, x1, z1) => col.addBox(x0, z0, x1, z1, top, bottom), 1);
+    };
     const buffer = (P: Path, atEnd: boolean): void => {
       const e = at(P, atEnd ? P.len - 1 : 0, this.pp), g = groundAt(e.x, e.z), dir = atEnd ? 1 : -1;
       const bx = e.x + Math.sin(e.h) * 1.7 * dir, bz = e.z + Math.cos(e.h) * 1.7 * dir;
       geo.box(bx, g + 0.55, bz, 2.6, 1.1, 0.5, e.h, ORANGE);
       geo.box(bx, g + 0.3, bz, 0.5, 0.6, 2.5, e.h, TIE);
-      col.addBoxC(bx, bz, 2.6, 2.6, g + 1.1, g - 0.5);
+      // The beam and the tie as drawn; a 2.6 m square stood 1-2 m past them (overhang check, tools/world/ghostwalls.mjs).
+      solid(bx, bz, 2.6, 0.5, e.h, g + 1.1, g - 0.5);
+      solid(bx, bz, 0.5, 2.5, e.h, g + 0.6, g - 0.5);
       count += 2;
     };
     lay(this.main, 0, this.main.len);
@@ -512,7 +521,9 @@ export class Train implements WorldPart {
         if (kind === 1) { geo.box(p.x, g + 1.2, p.z, 2.4, 0.9, 11.4, p.h, 0x8a6a48); geo.box(p.x, g + 2.1, p.z, 2.0, 0.9, 11.0, p.h, 0x76583a); }
         else if (kind === 2) { geo.box(p.x, g + 1.9, p.z, 2.9, 2.6, 12.0, p.h, 0x111112); geo.box(p.x, g + 3.3, p.z, 0.8, 0.4, 1.4, p.h, 0x2a2a2a); }
         else { geo.box(p.x, g + 1.05, p.z, 2.8, 2.9, 12.4, p.h, hex); geo.box(p.x, g + 3.95, p.z, 0.6, 0.08, 12.0, p.h, 0x3a3a3a); for (const sg of [-1, 1]) geo.box(p.x + rx * 1.42 * sg, g + 1.15, p.z + rz * 1.42 * sg, 0.06, 2.6, 2.3, p.h, hex ^ 0x202020); }
-        for (let j = -2; j <= 2; j++) { const q = at(P, s + j * 4, this.pq); col.addBoxC(q.x, q.z, 4.2, 4.2, g + (kind === 1 ? 2.6 : 3.9), g - 1); }
+        // The car as drawn (2.8 m by 12.6 m) in five pieces along the curve; 4.2 m squares every 4 m stood up to 2 m off
+        // its sides and ends.
+        for (let j = -2; j <= 2; j++) { const q = at(P, s + j * 2.5, this.pq); solid(q.x, q.z, kind === 2 ? 2.9 : 2.8, 2.6, q.h, g + (kind === 1 ? 2.6 : 3.9), g - 1); }
         count += 12;
         if (count > 700) flush();
       }

@@ -48,6 +48,7 @@ import { RNG, clamp, lerp } from '../core/util';
 import { HQ, HQ_SOLIDS, SpeedScanHQ } from './speedscanHQ';
 import { Casino } from './casino';
 import { CS } from './casinoSite';
+import { ellipseRing } from './obbSlices';
 
 const INK = 0x14213d, BONE = 0xf2e8cf, VERM = 0xe4572e, MUST = 0xf0a202, TEAL = 0x2a9d8f;
 const STONE = 0xd8cfba, IRON = 0x2e3338, CONC = 0xb7b2a6, HEDGE = 0x5d7d4c, BRICK = 0xa8503a, VERDIGRIS = 0x4fa493;
@@ -449,6 +450,16 @@ class Builder {
   private box(r: Rect, y1: number): void { this.game.col.addBox(r.x0, r.z0, r.x1, r.z1, y1); this.contact(r); }
 
   /**
+   * Collision under a gable(): one box over the footprint up to the roof's height 0.9 m in from the eaves (at most 60%
+   * of the rise). Higher, the box stood up to 2 m out past the sloping roof (a wall with nothing drawn, seen from a
+   * garage or a neighbour's roof: overhang check, tools/world/ghostwalls.mjs). The gable ends are drawn walls.
+   */
+  private roofBox(r: Rect, y: number, rise: number, alongX: boolean): void {
+    const half = (alongX ? r.z1 - r.z0 : r.x1 - r.x0) / 2;
+    this.box(r, y + rise * Math.min(0.6, 0.9 / Math.max(half, 0.9)));
+  }
+
+  /**
    * Baked contact shadow on the ground round a footprint (quality-dec4 unit 10, with Batch's CONTACT on the walls):
    * a mitred band, dark at the wall and fading out over AO_W metres, so buildings sit on the pavement instead of
    * floating on it. One transparent mesh per map zone; nothing per frame.
@@ -775,7 +786,8 @@ class Builder {
     b.cyl(cx, top + 1.2, cz, R * 0.9, R * 0.62, R * 0.36, VERDIGRIS, N, false);
     b.cyl(cx, top + 1.2 + R * 0.36, cz, R * 0.62, R * 0.12, R * 0.22, VERDIGRIS, N, true, 0.9);
     this.mast(cx, top + 1.2 + R * 0.58, cz, 14, true);
-    this.game.col.addBoxC(cx, cz, R * 1.8, R * 1.8, top);
+    // Round: boxes that follow the circle (ellipseRing). A 1.8 R square stood 0.27 R (2-3 m) past it at the corners.
+    ellipseRing(cx, cz, R, R, 0, 0, (x0, z0, x1, z1) => this.game.col.addBox(x0, z0, x1, z1, top), 1.5, 0.4);
   }
 
   /** Two slabs on one podium, joined by a bridge. */
@@ -830,7 +842,13 @@ class Builder {
     b.quad(PX(f, mid, o), y1, PZ(f, mid, o), PX(f, sr, o), y0, PZ(f, sr, o), PX(f, sr, 0), y0, PZ(f, sr, 0), PX(f, mid, 0), y1, PZ(f, mid, 0), 0x8d877b, 0, 0, 1, 1, 0.85);
     for (const ds of [-2.4, 0, 2.4]) this.kitPiece(f, 'door', mid + ds - 0.6, py, 0xd9c9a8);
     this.box(body, top + 1);
-    this.box(cut(r, face, mid - pw / 2, mid + pw / 2, 0.2, 5.2), y1);
+    // The portico as drawn: the three steps, the six columns, the entablature and pediment over them. One block to the
+    // pediment's peak used to fill the open colonnade, a wall 5 m out from the doors (overhang check).
+    const col = this.game.col;
+    for (let k = 0; k < 3; k++) { const s = cut(r, face, mid - (pw - k * 0.8) / 2, mid + (pw - k * 0.8) / 2, 0.2 + k * 0.6, 5.2); col.addBox(s.x0, s.z0, s.x1, s.z1, CURB + 0.4 + k * 0.4, k ? CURB + k * 0.4 : 0); }
+    for (let k = 0; k < 6; k++) { const s = mid - pw / 2 + 1.6 + (k * (pw - 3.2)) / 5; col.addProp(PX(f, s, 3.1), PZ(f, s, 3.1), 0.5, ey, 'post', false); }
+    const en = cut(r, face, mid - pw / 2 + 0.7, mid + pw / 2 - 0.7, 1.4, 5.2);
+    col.addBox(en.x0, en.z0, en.x1, en.z1, y1, ey);
     this.site('vance', f0, face);
   }
 
@@ -892,14 +910,13 @@ class Builder {
       if (w < 4.2 && w > 1.8) this.kitPiece(hf, 'door', (w - 1.2) / 2, CURB, tint);
       // Roof: ridge along the street, gable to the street, or a flat with a parapet.
       const kind = rng.next(), rise = rng.range(1.7, 3.1);
-      if (kind < 0.62) this.gable('tile', hr, top, rise, alongX, 0.35, 0xffffff, tint, rng.range(0.82, 1));
-      else if (kind < 0.86) this.gable('tile', hr, top, rise * 1.15, !alongX, 0.35, 0xffffff, tint, rng.range(0.82, 1));
-      else this.flatRoof(hr, top, tint, 0.8);
+      if (kind < 0.62) { this.gable('tile', hr, top, rise, alongX, 0.35, 0xffffff, tint, rng.range(0.82, 1)); this.roofBox(hr, top, rise, alongX); }
+      else if (kind < 0.86) { this.gable('tile', hr, top, rise * 1.15, !alongX, 0.35, 0xffffff, tint, rng.range(0.82, 1)); this.roofBox(hr, top, rise * 1.15, !alongX); }
+      else { this.flatRoof(hr, top, tint, 0.8); this.box(hr, top + 0.8); }
       if (rng.chance(0.7)) {
         const cs = rng.range(0.8, w - 0.8), b = this.b('flat');
         lbox(b, hf, cs, -dep * rng.range(0.3, 0.7), top, 0.7, 0.7, rise + 1, BRICK, 5, 0.9);
       }
-      this.box(hr, top + rise * 0.6);
     }
   }
 
@@ -947,8 +964,8 @@ class Builder {
     this.kitPiece(frameOf(gr, face), 'garage', 0.4, CURB, trim);
     this.ground('decal', cut(r, face, gs + 0.3, gs + gw - 0.3, 0, fs + 1), GY, CONC);
     this.ground('decal', cut(r, face, hs + sd - 0.55, hs + sd + 0.55, 0, fs - 2.2), GY, 0xc9c2b2);
-    this.box(hr, yT + rise * 0.6);
-    this.box(gr, CURB + 3.6);
+    this.roofBox(hr, yT, rise, ridgeAlong);
+    this.roofBox(gr, CURB + 3.3, 1.1, f.tx === 0);
     // Boundary: picket, hedge or open lawn. Only the front and one side, so neighbours do not double up.
     const edge = rng.next(), gaps: [number, number][] = [[gs, gs + gw], [hs + sd - 0.9, hs + sd + 0.9]];
     gaps.sort((p, q) => p[0] - q[0]);
@@ -968,7 +985,7 @@ class Builder {
       this.siding(sh, CURB, CURB + 2.3, 0xb9a184);
       this.gable('shingle', sh, CURB + 2.3, 0.9, f.tx !== 0, 0.2, roof, 0xb9a184);
       this.kitPiece(frameOf(sh, face), 'door', 0.9, CURB, 0xd9d2c0);
-      this.box(sh, CURB + 2.8);
+      this.roofBox(sh, CURB + 2.3, 0.9, f.tx !== 0);
     }
     if (this.opt(rng, 0.2) && yard > 8.5) this.pool(PX(f, 4.6, -(depth - 4.4)), PZ(f, 4.6, -(depth - 4.4)));
   }
@@ -995,7 +1012,7 @@ class Builder {
       const sh: Rect = { x0: q.x1 - 4.6, x1: q.x1 - 1.4, z0: q.z1 - 4.4, z1: q.z1 - 1.4 };
       this.siding(sh, CURB, CURB + 2.3, 0xb9a184);
       this.gable('shingle', sh, CURB + 2.3, 0.9, true, 0.2, rng.pick(SHINGLES), 0xb9a184);
-      this.box(sh, CURB + 2.8);
+      this.roofBox(sh, CURB + 2.3, 0.9, true);
       if (w > 14 && this.opt(rng, 0.6)) this.pool(q.x0 + 4.4, q.z1 - 4.4);
     }
   }
@@ -1086,7 +1103,7 @@ class Builder {
         b.cyl(cx, CURB + h, cz, R, R * 0.12, R * 0.26, 0xbdb8aa, 14, true);
         b.cyl(cx, CURB + h * 0.62, cz, R + 0.06, R + 0.06, 0.35, 0x8a5a44, 14, false);
         b.box(cx + R + 0.12, CURB, cz, 0.24, h + 0.6, 0.5, IRON, 0, 5);
-        this.game.col.addBoxC(cx, cz, R * 1.8, R * 1.8, CURB + h);
+        ellipseRing(cx, cz, R, R, 0, 0, (x0, z0, x1, z1) => this.game.col.addBox(x0, z0, x1, z1, CURB + h), 1, 0.3);
       } else if (roll < 0.9) {
         const hut: Rect = { x0: cx - 2.4, x1: cx + 2.4, z0: cz - 1.8, z1: cz + 1.8 };
         this.b('f3').walls(hut.x0, hut.z0, hut.x1, hut.z1, CURB, CURB + 4.5, rng.pick(METAL), 4.5, 4.5, 8, L.i + i);
@@ -1208,7 +1225,7 @@ class Builder {
       this.gable('corr', s, top, 2.6, s.x1 - s.x0 >= s.z1 - s.z0, 0.5, 0xd9d4c8, tint);
       for (let x = 3; x + 3 < sf.len - 3; x += rng.range(7, 10)) this.kitPiece(sf, 'roller', x, CURB, tint, 0.2);
       this.kitPiece(sf, 'doorSteel', sf.len - 2, CURB, 0xc9c6bb, 0.2);
-      this.box(s, top + 1.3);
+      this.roofBox(s, top, 2.6, s.x1 - s.x0 >= s.z1 - s.z0);
       return;
     }
     this.containers(r, rng);
@@ -1324,7 +1341,11 @@ class Builder {
       if (rng.chance(0.3)) this.hangSign(fb, rng.chance(0.5) ? 0.4 : w - 0.4, CURB + 3.3, rng.pick(this.mats.tex.signs.hanging));
     }
     this.kitPiece(frameOf(br, (face + 2) & 3), 'doorSteel', rng.range(0.6, Math.max(0.7, w - 2)), CURB, 0xc9c6bb);
-    this.box(br, top + ext);
+    // The body to its parapet, and the false front on its own: one box to the top of the sign stood ext metres over
+    // the whole roof (a wall over a lower neighbour's roof with nothing drawn, overhang check).
+    this.box(br, top + 0.5);
+    const ff = cut(r, face, s0, s1, 0.4, 0.7);
+    this.game.col.addBox(ff.x0, ff.z0, ff.x1, ff.z1, top + ext + 0.5, top);
   }
 
   // ── Interior lots ──────────────────────────────────────────────────────────
@@ -1351,7 +1372,7 @@ class Builder {
       const a = cut(r, long, f.len * 0.5 - 3.2, f.len * 0.5 + 3.2, f.depth * 0.5 - 3.6, f.depth * 0.5 + 3.6), tint = rng.pick(STUCCO), top = CURB + 6.4;
       this.b('f2').walls(a.x0, a.z0, a.x1, a.z1, CURB, top, tint, 3.2, 3.2, 8, L.i);
       this.gable('tile', a, top, 2, a.x1 - a.x0 >= a.z1 - a.z0, 0.35, 0xffffff, tint);
-      this.box(a, top + 1.2);
+      this.roofBox(a, top, 2, a.x1 - a.x0 >= a.z1 - a.z0);
       b.cyl(r.x0 + 3, CURB, r.z0 + 3, 0.9, 0.9, 0.8, 0x9c968a, 10, false);
       b.cyl(r.x0 + 3, CURB, r.z0 + 3, 0.72, 0.72, 0.6, 0x3f6f78, 10, true);
     } else {

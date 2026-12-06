@@ -18,6 +18,7 @@ import { CURB, SIDEWALK, WATER_Y, ZS, groundAt, islandSD } from './plan';
 import { plantExtra } from './floraAssets';
 import { RNG, TAU, lerp } from '../core/util';
 import { flip, sendRange } from '../core/flip';
+import { ellipseRing, obbSlices, strips } from './obbSlices';
 
 const INK = 0x14213d, BONE = 0xf2e8cf, VERM = 0xe4572e, MUST = 0xf0a202, TEAL = 0x2a9d8f;
 const BRICK = 0x9c4a3c, TERRA = 0xc96f4a, SAGE = 0x8a9a6b;
@@ -417,19 +418,14 @@ function buildArena(K: Kit): void {
   const cx = -421, cz = -70, A = 47, B = 36, Y = CURB, N = 56, TOP = 14;
   const seat = [TEAL, BONE, VERM, BONE];
 
-  // Collision: the stands as a ring of slices (fun queue item 13, the derby): solid from the outer wall in to just
-  // behind the derby's concrete barrier, so nobody drives in from the street; inside, game/derby.ts keeps the cars
-  // off the barrier itself (an ellipse, not boxes).
-  const S = 24, RA = DERBY.a + 0.9, RB = DERBY.b + 0.9;
-  for (let k = 0; k < S; k++) {
-    const xa = -A + (k / S) * 2 * A, xb = -A + ((k + 1) / S) * 2 * A, xm = Math.min(Math.abs(xa), Math.abs(xb));
-    const hz = B * Math.sqrt(Math.max(0, 1 - (xm / A) * (xm / A)));
-    const xs = xa < 0 && xb > 0 ? 0 : xm;
-    const hi = xs >= RA ? 0 : RB * Math.sqrt(Math.max(0, 1 - (xs / RA) * (xs / RA)));
-    if (hi <= 0) { K.col.addBox(cx + xa, cz - hz, cx + xb, cz + hz, Y + TOP); continue; }
-    K.col.addBox(cx + xa, cz + hi, cx + xb, cz + hz, Y + TOP);
-    K.col.addBox(cx + xa, cz - hz, cx + xb, cz - hi, Y + TOP);
-  }
+  // Collision: the stands (fun queue item 13, the derby), solid from the outer wall in to the first riser, so nobody
+  // drives in from the street; inside, game/derby.ts keeps the cars off the barrier itself (an ellipse, not boxes).
+  // Two rings of boxes that follow the oval (ellipseRing): the first riser's height from its wall, then full height
+  // from the second riser. 24 straight slices used to stand up to 5.7 m out past the curved wall at the ends and
+  // 1-3 m in front of the risers (overhang check, tools/world/ghostwalls.mjs).
+  const R0 = 31, Q0 = 20; // the first riser (the stands' loop below)
+  ellipseRing(cx, cz, A, B, R0, Q0, (x0, z0, x1, z1) => K.col.addBox(x0, z0, x1, z1, Y + 1.3), 1.5, 0.4);
+  ellipseRing(cx, cz, A, B, R0 + 2, Q0 + 2, (x0, z0, x1, z1) => K.col.addBox(x0, z0, x1, z1, Y + TOP, Y + 1.3), 1.5, 0.4);
 
   // The floor: a churned dirt bowl for the demolition derby, ruts and puddles of oil, under the floodlights.
   const PYY = Y + 0.03;
@@ -870,7 +866,10 @@ function buildHarbor(K: Kit): void {
 
   // The coaster alongside: navy hull, vermilion boot-topping, bone house aft, mustard funnel. Bow to the east.
   const S = SHIP, DK = 4.6, KEEL = -3.2, bowX = S.x1 + 16;
-  K.col.addBox(S.x0, S.z - S.hb, S.x1 + 8, S.z + S.hb, DK + 1, KEEL);
+  // The hull, and the bow as it narrows to the stem (strips inside the drawn sides): one box to x1 + 8 at full beam stood
+  // up to 4 m off the bow's flanks (overhang check).
+  K.col.addBox(S.x0, S.z - S.hb, S.x1, S.z + S.hb, DK + 1, KEEL);
+  strips(S.x1, bowX, 1.5, 0.3, true, (x) => { const w = S.hb * (1 - (x - S.x1) / (bowX - S.x1)); return w > 0.3 ? [S.z - w, S.z + w] : null; }, (x0, z0, x1, z1) => K.col.addBox(x0, z0, x1, z1, DK + 1, KEEL));
   const hullBand = (y0: number, y1: number, hex: number, out: number): void => {
     const hb = S.hb + out;
     for (const s of [-1, 1]) {
@@ -1030,7 +1029,18 @@ function buildRocks(K: Kit): void {
       f.cyl(x + rng.range(-0.4, 0.4), WATER_Y + h * 0.55, z + rng.range(-0.4, 0.4), r * 0.8, r * 0.35, h * 0.45, 0x7c7566, 7);
       // Tide stain round the foot.
       f.cyl(x, WATER_Y - 0.1, z, r * 1.02, r * 0.99, 0.5, 0x3f4a44, 7, false);
-      if (i === 0) K.col.addBoxC(x, z, r * 1.4, r * 1.4, WATER_Y + h, WATER_Y - 3);
+      if (i === 0) {
+        // Round like the rock (a seven-sided cone on a cone): layers of boxes (ellipseRing) at the girth of each layer's
+        // middle, a little inside the drawn corners. One 1.4 r square stood inside the faces (a swimmer went a metre into
+        // the rock) and past them at the corners higher up.
+        const H = 2.5 + h * 0.55, y0 = WATER_Y - 2.5, yS = WATER_Y + h * 0.55;
+        const girth = (y: number): number => 0.95 * (y < yS ? r * (1.25 - (0.45 * (y - y0)) / H) : r * (0.8 - (0.45 * (y - yS)) / (h * 0.45)));
+        const cuts = [WATER_Y - 3, WATER_Y + 0.3, lerp(WATER_Y + 0.3, yS, 0.5), yS, lerp(yS, WATER_Y + h, 0.5), WATER_Y + h];
+        for (let k = 0; k + 1 < cuts.length; k++) {
+          const a = cuts[k], c = cuts[k + 1], m = k === 0 ? WATER_Y : (a + c) / 2;
+          ellipseRing(x, z, girth(m), girth(m), 0, 0, (a0, b0, a1, b1) => K.col.addBox(a0, b0, a1, b1, c, a), 1, 0.3);
+        }
+      }
     }
   }
 }
@@ -1142,9 +1152,14 @@ export function buildPlaces(game: Game, mats: CityMaterials, parent: THREE.Group
     ths.forEach((th, i) => {
       const p = offshore(th, -19 - (i % 3) * 4), y = groundAt(p.x, p.z);
       E.set(rng.range(-0.03, 0.05), Math.atan2(-p.x, -(p.z + 5)) + rng.range(-0.6, 0.6), (i % 2 ? 1 : -1) * rng.range(0.17, 0.27));
-      hauled.setMatrixAt(i, M.compose(P.set(p.x, y + 0.62, p.z), Qn.setFromEuler(E), Sc.setScalar(rng.range(0.85, 1.1))));
+      const s = rng.range(0.85, 1.1);
+      hauled.setMatrixAt(i, M.compose(P.set(p.x, y + 0.62, p.z), Qn.setFromEuler(E), Sc.setScalar(s)));
       hauled.setColorAt(i, c.setHex(tints[i % tints.length]));
-      game.col.addBoxC(p.x, p.z, 3.2, 3.2, y + 1.6);
+      // The hull as it lies (boatGeometry: 2.4 m wide, stern -3 to the bow's shoulders at +2.4), turned with the
+      // boat; a 3.2 m square stood 2-3 m off the beam of a boat lying across it (overhang check).
+      const ca = Math.cos(E.y), sa = Math.sin(E.y), hb = 1.15 * s, z0 = -3 * s, z1 = 2.4 * s;
+      const at = (lx: number, lz: number): [number, number] => [p.x + lx * ca + lz * sa, p.z - lx * sa + lz * ca];
+      obbSlices([...at(-hb, z0), ...at(hb, z0), ...at(hb, z1), ...at(-hb, z1)], (x0, z0b, x1, z1b) => game.col.addBox(x0, z0b, x1, z1b, y + 1.6), 1);
     });
     hauled.castShadow = true; hauled.receiveShadow = true;
     hauled.frustumCulled = false;
