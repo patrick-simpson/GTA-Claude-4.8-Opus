@@ -310,6 +310,9 @@ export class Racing {
     for (const x of this.racers.values()) if (x.id !== this.me && !x.how) this.done(x, 2, 0, 0);
   }
 
+  /** A new game: whatever this player has going (call, grid, race, podium) stops, nothing is sent. */
+  abort(): void { this.invites.clear(); if (this.phase !== 'idle') this.end(); }
+
   /** Somebody has just arrived: an open call is told again. */
   announce(): void { this.sendCall(); }
 

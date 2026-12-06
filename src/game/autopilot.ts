@@ -268,7 +268,7 @@ export class Autopilot {
         const q = this.lanePt(e, dir, t1, 0, tmp);
         const lat = (dest.x - q.x) * -q.tz + (dest.z - q.z) * q.tx;
         const edge = Math.max(off, e.hw - 1.9);
-        kerb = lat >= 0 || e.divided ? edge : e.oneWay ? -(e.hw - 1.9) : -(e.hw - 1.9);
+        kerb = lat >= 0 || e.divided ? edge : -(e.hw - 1.9);
         if (e.divided) kerb = Math.max(off, railOff(e, Math.max(1, e.lanes) - 1));
       }
       if (i === 0) {

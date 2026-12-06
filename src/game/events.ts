@@ -605,6 +605,9 @@ export class TownEvents {
     this.endMini(true);
   }
 
+  /** A new game: a running mini-game (moose, snow, regatta) stops without a result. */
+  abort(): void { if (this.mini) this.endMini(false); }
+
   private endMini(done: boolean): void {
     void done;
     const g = this.game;

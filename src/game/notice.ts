@@ -167,7 +167,8 @@ export class Notice {
       if (this.read(c.src) - (b['nt.b' + this.keys[i]] ?? 0) < c.goal) continue;
       m |= 1 << i; b['nt.m'] = m; this.stats.done++;
       const n = popcount(m);
-      g.hud.toast(`Town Notice: ${c.text}. Done, ${n} of 3${n === 3 ? '' : '.'}`, 5);
+      // The third one is announced by pay() (stamp and toast): no second toast on top.
+      if (n < 3) g.hud.toast(`Town Notice: ${c.text}. Done, ${n} of 3.`, 5);
       this.boardKey = '';
       g.todo.saveNow();
     }

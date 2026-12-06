@@ -389,7 +389,7 @@ export class Derby {
       this.setOut(e, !!m.b, now);
     } else if (m.kind === DK.End && from === this.caller) {
       const n = m.bytes.length >> 1, order = m.bytes.slice(0, n), hits = m.bytes.slice(n);
-      order.forEach((id, i) => { const e = this.ents.get(id >= 200 ? id : id); if (e) { e.hits = Math.max(e.hits, hits[i] ?? 0); } });
+      order.forEach((id, i) => { const e = this.ents.get(id); if (e) { e.hits = Math.max(e.hits, hits[i] ?? 0); } });
       this.podium(order);
     }
   }
@@ -419,6 +419,9 @@ export class Derby {
     if (this.phase === 'joined' || (this.inRound && !this.amCaller)) { this.end(); return; }
     if (this.inRound) for (const e of this.ents.values()) if (!e.ai && e.id !== this.me) { e.left = true; this.setOut(e, true, this.clk); }
   }
+
+  /** A new game: whatever this player has going stops, nothing is sent. */
+  abort(): void { this.invites.clear(); if (this.phase !== 'idle') this.end(); }
 
   announce(): void { this.sendCall(); this.statSent.at = 0; this.statSent.hp = -1; }
 

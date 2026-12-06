@@ -283,6 +283,9 @@ export class Pursuit {
     if (this.inRound) this.endAt = Math.min(this.endAt, performance.now());
   }
 
+  /** A new game: whatever this player has going stops, nothing is sent. */
+  abort(): void { this.invites.clear(); if (this.phase !== 'idle') this.end(); }
+
   announce(): void {
     this.sendCall();
     if (this.inRound && this.amCop && this.siren) this.send({ kind: PK.Siren, a: 1 });

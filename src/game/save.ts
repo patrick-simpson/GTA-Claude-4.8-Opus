@@ -150,8 +150,8 @@ export function sanitize(raw: unknown): SaveDoc {
       car: typeof c.kind === 'string' && c.kind in SPECS
         ? { kind: c.kind as VehicleKind, color: num(c.color, 0xe4572e, 0, 0xffffff), health: num(c.health, 100, 25, 100) } : null,
       owned: arr(p.owned, (x, i) => i === 0 || x === true) as boolean[],
-      mags: arr(p.mags, (x, i) => num(x, 0, 0, WEAPONS[i].mag)) as number[],
-      spare: arr(p.spare, (x, i) => num(x, 0, 0, WEAPONS[i].reserve)) as number[],
+      mags: arr(p.mags, (x, i) => Math.floor(num(x, 0, 0, WEAPONS[i].mag))) as number[],
+      spare: arr(p.spare, (x, i) => Math.floor(num(x, 0, 0, WEAPONS[i].reserve))) as number[],
       slot: Math.floor(num(p.slot, 0, 0, n - 1)),
     };
   }
@@ -159,6 +159,7 @@ export function sanitize(raw: unknown): SaveDoc {
   d.ducks = ints(r.ducks, 64);
   d.jumps = ints(r.jumps, 64);
   d.counts = table(r.counts);
+  for (const k of Object.keys(d.counts)) d.counts[k] = Math.max(0, Math.floor(d.counts[k]));
   d.best = table(r.best);
   const s = obj(r.stats), ds = d.stats as unknown as Record<string, number>;
   for (const k of Object.keys(ds)) ds[k] = num(s[k], 0, 0);

@@ -188,6 +188,30 @@ const bytes = (...a) => new Uint8Array(a.flat().map((x) => (typeof x === 'string
   ok([...t.encode('Hi\r\n')].join(' ') === '72 105 13 10', 'text going out');
 }
 
+{
+  const v = vt('keep');
+  v.write(E + '[3J');
+  ok(v.line(0) === 'keep', 'ESC[3J (erase saved lines) leaves the screen alone');
+}
+// ---- bad UTF-8 never throws (audit GAME-SEC-01/03) ----
+{
+  const v = vt('', 20, 3);
+  let threw = false;
+  try {
+    v.write(bytes(0xf4, 0x90, 0x80, 0x80, 'a', 0xf4, 0xbf, 0xbf, 0xbf, 'b', 0xed, 0xa0, 0x80, 'c', 0xe0, 0x80, 0x80, 'd', 0xf0, 0x80, 0x80, 0x80, 'e'));
+    v.text(); v.line(0);
+  } catch { threw = true; }
+  ok(!threw, 'code points past 10FFFF, surrogates and overlongs do not throw');
+  ok(!v.pc && v.line(0) === '\ufffda\ufffdb\ufffdc\ufffdd\ufffde', `each becomes U+FFFD (${JSON.stringify(v.line(0))})`);
+  const w = vt('\u{10FFFF}ok');
+  ok(w.line(0) === '\u{10FFFF}ok', 'the top valid code point stays');
+  const x = vt('');
+  x.write(bytes(0xc3)); x.write(bytes(0x28)); ok(x.pc, 'a broken sequence still falls back to CP437');
+  const y = vt('', 20, 3);
+  y.write(E + '[' + '1;'.repeat(100000) + 'H'); y.write('Z');
+  ok(y.text().includes('Z'), 'a runaway CSI is dropped and the screen carries on');
+}
+
 console.log(fail ? `${fail} of ${n} FAILED` : `vt: all ${n} checks passed`);
 fs.rmSync(tmp, { recursive: true, force: true });
 process.exit(fail ? 1 : 0);

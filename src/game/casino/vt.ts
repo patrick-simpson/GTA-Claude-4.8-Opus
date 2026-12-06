@@ -79,6 +79,8 @@ export class Vt {
     this.ch.fill(32); this.fg.fill(DEFAULT); this.bg.fill(DEFAULT); this.fl.fill(0);
     this.x = this.y = 0; this.cf = this.cb = DEFAULT; this.cfl = 0; this.wrapNext = false; this.autowrap = true;
     this.top = 0; this.bot = this.rows - 1; this.cursorOn = true; this.st = 'ground';
+    this.params = ''; this.priv = ''; this.u8 = []; this.u8need = 0;
+    this.saved = { x: 0, y: 0, f: DEFAULT, b: DEFAULT, l: 0 };
     this.version++;
   }
 
@@ -95,7 +97,9 @@ export class Vt {
             : u.length === 3 ? ((u[0] & 0x0f) << 12) | ((u[1] & 0x3f) << 6) | (u[2] & 0x3f)
               : ((u[0] & 0x07) << 18) | ((u[1] & 0x3f) << 12) | ((u[2] & 0x3f) << 6) | (u[3] & 0x3f);
           this.u8 = [];
-          this.feed(cp);
+          // Overlong forms, surrogates and anything past U+10FFFF are not characters: one replacement glyph, never a throw later.
+          const bad = (u.length === 3 && cp < 0x800) || (u.length === 4 && cp < 0x10000) || (cp >= 0xd800 && cp <= 0xdfff) || cp > 0x10ffff;
+          this.feed(bad ? 0xfffd : cp);
         }
         return;
       }
@@ -145,6 +149,8 @@ export class Vt {
         this.st = c === 0x5c ? 'ground' : 'osc';
         return;
       case 'csi':
+        // A real sequence is a few short numbers: a runaway one is dropped, not accumulated.
+        if (this.params.length > 64 || this.priv.length > 8) { this.st = 'ground'; return; }
         if (c >= 0x30 && c <= 0x3b) { this.params += String.fromCharCode(c); return; }
         if (c >= 0x3c && c <= 0x3f) { this.priv += String.fromCharCode(c); return; }
         if (c >= 0x20 && c <= 0x2f) return; // intermediates: ignored
@@ -169,6 +175,7 @@ export class Vt {
   }
 
   private put(c: number): void {
+    if (c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff)) c = 0xfffd;
     if (this.wrapNext && this.autowrap) { this.x = 0; this.index(); }
     this.wrapNext = false;
     const i = this.y * this.cols + this.x;
@@ -240,6 +247,7 @@ export class Vt {
         const m = ps[0] || 0, i = this.y * C + this.x;
         if (m === 0) this.blank(i, C * R);
         else if (m === 1) this.blank(0, i + 1);
+        else if (m === 3) { /* erase saved lines: there is no scrollback here, the screen stays */ }
         else { this.blank(0, C * R); if (m === 2) { this.x = 0; this.y = 0; } } // ANSI.SYS homes on 2J; BBSes count on it
         break;
       }
@@ -378,6 +386,7 @@ export class TelnetCodec {
 
   private cmd(...b: number[]): void {
     this.sent.push(b.join(' '));
+    if (this.sent.length > 64) this.sent.shift();
     this.send(new Uint8Array(b));
   }
 

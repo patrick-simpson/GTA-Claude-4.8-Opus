@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import type { Game } from '../core/game';
 import { myName, nameText } from '../net/names';
+import { packName } from '../net/leaderboard';
 import { CASINO_GAMES, RECENT_MAX, TOP_MAX, TownCasino, type CasinoEntry } from '../net/casinoBoard';
 import { casinoInteriorRef } from '../world/casinoInterior';
 import type { CasinoGame, CasinoPlay } from './casinoFloor';
@@ -64,15 +65,15 @@ export class CasinoBoard {
     this.changed();
   }
 
-  private line(e: CasinoEntry, mine: string): BoardLine {
-    const name = nameText(e.name);
-    return { name, game: gameWord(CASINO_GAMES[e.game]), net: e.net, me: name === mine };
+  private line(e: CasinoEntry, mine: number): BoardLine {
+    // Same wire name, not the same words: the shown name drops a bracketed third word, so two players can read alike.
+    return { name: nameText(e.name), game: gameWord(CASINO_GAMES[e.game]), net: e.net, me: mine >= 0 && packName(e.name) === mine };
   }
 
   /** The two lists as they stand: the town's, or this browser's own plays. */
   lists(max = RECENT_MAX): { recent: BoardLine[]; wins: BoardLine[]; town: boolean } {
-    let mine = '';
-    try { mine = nameText(myName()); } catch { /* no name yet */ }
+    let mine = -1;
+    try { mine = packName(myName()); } catch { /* no name yet */ }
     if (this.link && this.link.inTown()) {
       return { recent: this.link.recent.slice(0, max).map((e) => this.line(e, mine)), wins: this.link.top.map((e) => this.line(e, mine)), town: true };
     }
