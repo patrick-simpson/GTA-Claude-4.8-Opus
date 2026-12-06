@@ -64,6 +64,14 @@ export function mergeStatic(parent: THREE.Object3D, objects: THREE.Object3D[], t
       if (M.determinant() < 0 && g.index) {
         const ix = g.index.array;
         for (let i = 0; i + 2 < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; }
+      } else if (M.determinant() < 0) {
+        // No index: swap the second and third vertex of each triangle in every attribute.
+        for (const k of Object.keys(g.attributes)) {
+          const at = g.attributes[k] as THREE.BufferAttribute, n = at.itemSize, a = at.array;
+          if ((at as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) continue;
+          for (let v = 0; v + 2 < at.count; v += 3)
+            for (let c = 0; c < n; c++) { const i1 = (v + 1) * n + c, i2 = (v + 2) * n + c, t = a[i1]; a[i1] = a[i2]; a[i2] = t; }
+        }
       }
       geos.push(g);
     }

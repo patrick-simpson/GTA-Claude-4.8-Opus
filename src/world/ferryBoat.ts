@@ -289,6 +289,7 @@ export function buildFerryDocks(game: Game): THREE.Group {
       for (let z = za; z <= zb + 0.01; z += 2.3) post(X1 - 0.12, Y, z, 0.95);
       b.box(X1 - 0.12, Y + 0.9, (za + zb) / 2, 0.08, 0.07, zb - za, CREAM, 0, 7);
       b.box(X1 - 0.12, Y + 0.45, (za + zb) / 2, 0.05, 0.05, zb - za, CREAM, 0, 7);
+      col.addBox(X1 - 0.18, za, X1 - 0.06, zb, Y + 0.95, Y); // the rail stops people and cars (it was drawn only)
     }
     bench(X0 + 1.2, Y, D1.z - 8.5, Math.PI / 2, 2.2);
     // On the bank above the wharf, where the street is, facing the water and the way down.

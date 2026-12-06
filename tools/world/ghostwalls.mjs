@@ -17,6 +17,12 @@
 // levels that only show close up), and only those still bare are reported. The same tiles are searched for ground
 // that rises more than a car can climb (vehicle.ts WALL, 0.7 m) with nothing drawn in front.
 // Solids that are partly bare (under a third of their samples covered) are listed as "thin" for a look, not failed.
+// Overhangs (Dec 6, audit WLD1-BUG-01): a solid that is drawn on, but stands out past what is drawn for a stretch of
+// its face, e.g. one axis box round a building turned a few degrees, whose corners stick 2-5 m out into the street.
+// A bare face sample is shot again right through the box; if that ray meets something drawn more than 1 m in, the
+// sample is solid volume outside the drawn footprint. A box with 2+ such face positions (3 m of face) at least 1.5 m
+// deep is an overhang. Listed and counted (lower is better); they fail the check only with --strict, because a deep
+// arcade or a recessed doorway reads the same way.
 // Ground walls are listed but fail only with --strict: on Dec 5 all of them were at The Exits, where streetGround.probe()
 // gives a deck's height beside and under it (no surface within 2 m of the asker falls back to the deck), about 2 m wider
 // than the drawn abutments: the deck edge stands in for the abutment's collision, so it needs abutment solids first.
@@ -72,7 +78,8 @@ for (const p of S.props) if (inOnly(p)) { const k = tileOf(p.x, p.z); if (!tiles
 console.log(`[${label}] ${S.boxes.length} boxes, ${S.props.length} props, ${tiles.size} tiles`);
 
 const t0 = Date.now();
-const ghostB = new Map(), ghostP = new Map(), thin = [], walls = [];
+const ghostB = new Map(), ghostP = new Map(), overB = new Map(), thin = [], walls = [];
+const OVER = (o) => o.n && o.hit && o.over >= 2 && o.od >= 1.5;
 let samples = 0, nt = 0;
 for (const [k, tl] of tiles) {
   const [tx, tz] = k.split(',').map(Number);
@@ -90,7 +97,11 @@ for (const [k, tl] of tiles) {
     const walls = P.groundWalls(tx * T, tz * T, tx * T + T, tz * T + T, 3);
     return { st, b: P.probeBoxes(tl.boxes), p: P.probeProps(tl.props), walls };
   }, [r, tl, tx, tz, TILE]);
-  for (const o of res.b) { samples += o.n; if (o.n && !o.hit) ghostB.set(o.i, o); else if (o.n >= 6 && o.hit / o.n < 1 / 3) thin.push({ kind: 'box', ...o, src: S.boxes[o.i].src }); }
+  for (const o of res.b) {
+    samples += o.n;
+    if (o.n && !o.hit) ghostB.set(o.i, o); else if (o.n >= 6 && o.hit / o.n < 1 / 3) thin.push({ kind: 'box', ...o, src: S.boxes[o.i].src });
+    if (OVER(o)) overB.set(o.i, o);
+  }
   for (const o of res.p) { samples += o.n; if (o.n && !o.hit) ghostP.set(o.i, o); }
   walls.push(...res.walls);
   if (++nt % 10 === 0) console.log(`  ${nt}/${tiles.size} tiles, ${((Date.now() - t0) / 1000).toFixed(0)} s, ghosts so far ${ghostB.size} boxes ${ghostP.size} props`);
@@ -127,9 +138,9 @@ async function recheck(kind, map) {
   return out;
 }
 // A middle look: the player in the middle of each 40 m cell of candidates (streamed and near-LOD things).
-async function cellPass(kind, map) {
+async function cellPass(kind, map, still = (r) => r.n && !r.hit) {
   const cells = new Map();
-  for (const [i, o] of map) { const m = o.miss[0]; const k = `${Math.floor(m[0] / 40)},${Math.floor(m[2] / 40)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); }
+  for (const [i, o] of map) { const m = o.om ?? o.miss[0]; const k = `${Math.floor(m[0] / 40)},${Math.floor(m[2] / 40)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); }
   for (const [k, ids] of cells) {
     const [cx, cz] = k.split(',').map(Number);
     await page.evaluate(([x, z]) => window.__game.teleport(x, z), [cx * 40 + 20, cz * 40 + 20]);
@@ -139,11 +150,14 @@ async function cellPass(kind, map) {
       P.collect(x - 60, z - 60, x + 100, z + 100);
       return kind === 'box' ? P.probeBoxes(ids) : P.probeProps(ids);
     }, [kind, ids, cx * 40, cz * 40]);
-    for (const r of res) if (!r.n || r.hit) map.delete(r.i);
+    for (const r of res) if (still(r)) map.set(r.i, r); else map.delete(r.i);
   }
 }
-await cellPass('box', ghostB); await cellPass('prop', ghostP);
-console.log(`  after the cell pass: ${ghostB.size} boxes ${ghostP.size} props`);
+await cellPass('box', ghostB); await cellPass('prop', ghostP); await cellPass('box', overB, OVER);
+console.log(`  after the cell pass: ${ghostB.size} boxes ${ghostP.size} props, ${overB.size} overhangs`);
+const overList = [...overB.values()].map((o) => ({ i: o.i, src: S.boxes[o.i].src, over: o.over, od: o.od, at: o.om })).sort((a, b) => b.od * b.over - a.od * a.over);
+const overSrc = {};
+for (const o of overList) { const f = o.src.split(' < ')[0].replace(/:\d+$/, ''); overSrc[f] = (overSrc[f] ?? 0) + 1; }
 const ghosts = [...await recheck('box', ghostB), ...await recheck('prop', ghostP)];
 
 // Ground walls: looked at again from the middle of their own 40 m cell (near LOD levels, streamed parts), one per 10 m.
@@ -165,17 +179,22 @@ for (const g of ghosts) { const f = g.src.split(' < ')[0].replace(/:\d+$/, ''); 
 const summary = {
   label, boxes: S.boxes.length, props: S.props.length, tiles: tiles.size, samples,
   ghosts: ghosts.length, allowed: ghosts.length - bad.length, thin: thin.length, groundWalls: wallList.length,
-  bySource: Object.fromEntries(Object.entries(bySrc).map(([k, v]) => [k, v.length])),
+  overhangs: overList.length, overhangDepth: +overList.reduce((s, o) => s + o.od, 0).toFixed(1),
+  bySource: Object.fromEntries(Object.entries(bySrc).map(([k, v]) => [k, v.length])), overhangBySource: overSrc,
   seconds: Math.round((Date.now() - t0) / 1000), errors: t.errors,
 };
 const outDir = path.resolve('scratch/ghost');
 fs.mkdirSync(outDir, { recursive: true });
-fs.writeFileSync(path.join(outDir, label + '.json'), JSON.stringify({ summary, ghosts, thin, groundWalls: wallList }, null, 1));
+fs.writeFileSync(path.join(outDir, label + '.json'), JSON.stringify({ summary, ghosts, thin, groundWalls: wallList, overhangs: overList }, null, 1));
 console.log(JSON.stringify(summary, null, 1));
 for (const g of ghosts.slice(0, 40)) {
   const s = g.solid;
   const where = g.kind === 'box' ? `x ${s.x0.toFixed(1)}..${s.x1.toFixed(1)} z ${s.z0.toFixed(1)}..${s.z1.toFixed(1)} y ${s.y0.toFixed(1)}..${s.y1.toFixed(1)}` : `${s.kind} r ${s.r} at ${s.x.toFixed(1)},${s.z.toFixed(1)} h ${s.h.toFixed(1)}`;
   console.log(`  ${allowed(g) ? 'allowed ' : 'GHOST '}${g.kind} #${g.i} ${g.src}  ${where}`);
+}
+for (const o of overList.slice(0, 20)) {
+  const b = await page.evaluate((i) => window.__ghostProbe.box(i), o.i);
+  console.log(`  OVERHANG box #${o.i} ${o.src}  ${o.over} places, ${o.od} m deep  x ${b.x0.toFixed(1)}..${b.x1.toFixed(1)} z ${b.z0.toFixed(1)}..${b.z1.toFixed(1)}`);
 }
 for (const w of wallList.slice(0, 20)) console.log(`  WALL ground step ${w[3]} m at ${w[0]},${w[2]} (dir ${w[4]})`);
 
@@ -196,5 +215,5 @@ if (nShots) {
 }
 
 await t.close();
-// Ground walls fail the check only with --strict until the overpass decks are fixed (see the header).
-process.exit(bad.length || (opt.strict && wallList.length) || t.errors.length ? 1 : 0);
+// Ground walls and overhangs fail the check only with --strict until the overpass decks are fixed (see the header).
+process.exit(bad.length || (opt.strict && (wallList.length || overList.length)) || t.errors.length ? 1 : 0);

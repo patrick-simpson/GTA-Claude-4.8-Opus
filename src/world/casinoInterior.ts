@@ -20,6 +20,7 @@ import type { Person } from '../core/api';
 import { assets } from '../core/assets';
 import { loadTexture } from './mainStreetAssets';
 import { nightBloom } from '../core/post';
+import { prime } from '../core/warmup';
 import { CS } from './casinoSite';
 import LAYOUT from './casinoLayout.json';
 
@@ -473,6 +474,7 @@ export class CasinoInterior {
         const pp = g.people.spawn(CS.CX + f.x, CS.CZ + f.z, f.h, g.people.randomLook());
         pp.pose = f.pose; pp.bench = f.pose === 'sit'; pp.speed = 0; pp.health = 100; pp.visible = true;
         pp.y = F + (f.pose === 'sit' ? (f.y ?? 0.5) - 0.03 : 0);
+        g.people.settle(pp); // already seated when first seen, not sitting down from standing
         this.folk.push(pp);
         void i;
       });
@@ -569,6 +571,9 @@ export class CasinoInterior {
     if (bg) { this.board = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ map: boardTex(), toneMapped: false })); this.board.name = 'casino-board'; at(this.board); }
     this.doors();
     this.state = 'done'; this.live = true;
+    // Built 90 m out and hidden until the doorway: draw each program once out of sight and send the textures up a frame at
+    // a time now, as Pardon's does, not all on the frame the room first shows (audit WLD2-PERF-03).
+    prime(this.group);
   }
 
   /** The inner doors at z = 4: two sliding glass leaves in bronze frames, fixed glass either side and a transom light. */

@@ -522,11 +522,13 @@ export class Train implements WorldPart {
     geo.box(sx, gw + 0.6, sz, 0.12, 1.2, 0.12, 0, 0x2b2d30);
     this.switchTarget = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.04), new THREE.MeshStandardMaterial({ color: 0x2e8b3a, roughness: 0.6 }));
     this.switchTarget.position.set(sx, gw + 1.35, sz);
-    this.switchTarget.rotation.y = w.h;
+    this.switchTarget.rotation.y = this.switchH = w.h;
     parent.add(this.switchTarget);
     flush();
   }
   private switchTarget: THREE.Mesh | null = null;
+  /** The track's heading at the points: the plate turns from it, 0 or 90 degrees. */
+  private switchH = 0;
 
   /** Masts, crossbucks, lamps and gate arms at every crossing. Static parts in one mesh; lamps and arms per crossing. */
   private buildCrossings(parent: THREE.Group): void {
@@ -622,12 +624,14 @@ export class Train implements WorldPart {
 
   /** Stand-ins, or the Blender model once it is in. */
   private dress(c: Car): void {
+    // The stand-in box is this car's own; the model's parts are shared clones and stay.
+    for (const o of c.body.children) if (o.userData.standIn) { const m = o as THREE.Mesh; m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
     c.body.clear(); for (const t of c.trucks) t.clear();
     const N = this.named;
     if (!N) {
       const top = LOAD_TOP[c.load] > c.spec.top ? LOAD_TOP[c.load] : c.spec.top;
       const m = new THREE.Mesh(new THREE.BoxGeometry(3, top - 1, c.spec.hc * 2 - 0.8), new THREE.MeshStandardMaterial({ color: c.spec.tint, roughness: 0.7 }));
-      m.position.y = (top + 1) / 2;
+      m.position.y = (top + 1) / 2; m.userData.standIn = true;
       c.body.add(m);
       return;
     }
@@ -764,7 +768,9 @@ export class Train implements WorldPart {
       if (away) this.parkedT += dt;
       if (away && (near > 230 || (this.parkedT > 45 && near > 90))) this.rerail();
     }
-    this.place(dt);
+    // Velocity over the time actually simulated: at 120/144 Hz most frames run no step, and a frame's dt against a
+    // still train read as standing (audit WLD2-BUG-01: hits and the speed readout flickered).
+    this.place(n * STEP, n === 0);
     this.crossings(dt);
     this.collide();
     this.rides(dt);
@@ -959,7 +965,8 @@ export class Train implements WorldPart {
 
   // ── Placing ───────────────────────────────────────────────────────────────
 
-  private place(dt: number): void {
+  /** dt: simulated time since the last place, for the cars' velocity (0: from the speed). keepV: leave velocity as it was. */
+  private place(dt: number, keepV = false): void {
     const free = this.mode === 'derail';
     const P = this.path(), A = this.pp, B = this.pq;
     for (const c of this.cars) {
@@ -967,7 +974,8 @@ export class Train implements WorldPart {
       if (!free) {
         at(P, c.s + c.spec.tb, A); at(P, c.s - c.spec.tb, B);
         const nx = (A.x + B.x) / 2, nz = (A.z + B.z) / 2;
-        if (dt > 0) { b.vx = (nx - b.x) / dt; b.vz = (nz - b.z) / dt; if (Math.hypot(b.vx, b.vz) > 60) b.vx = b.vz = 0; }
+        if (keepV) { /* no step this frame: same velocity */ }
+        else if (dt > 0) { b.vx = (nx - b.x) / dt; b.vz = (nz - b.z) / dt; if (Math.hypot(b.vx, b.vz) > 60) b.vx = b.vz = 0; }
         else { b.vx = Math.sin(A.h) * this.v; b.vz = Math.cos(A.h) * this.v; }
         b.x = nx; b.z = nz; b.y = (A.y + B.y) / 2;
         b.h = Math.atan2(A.x - B.x, A.z - B.z);
@@ -1014,7 +1022,7 @@ export class Train implements WorldPart {
     }
     for (const m of this.lampMats) m.color.setScalar(1.2 + this.night * 2.2);
     if (this.coachProto) this.coachProto.glow.opacity = clamp((this.night - 0.15) * 0.9, 0, 0.7);
-    if (this.switchTarget) this.switchTarget.rotation.y = this.switchSpur ? Math.PI / 2 : 0, (this.switchTarget.material as THREE.MeshStandardMaterial).color.setHex(this.switchSpur ? 0xe0a020 : 0x2e8b3a);
+    if (this.switchTarget) this.switchTarget.rotation.y = this.switchH + (this.switchSpur ? Math.PI / 2 : 0), (this.switchTarget.material as THREE.MeshStandardMaterial).color.setHex(this.switchSpur ? 0xe0a020 : 0x2e8b3a);
     // Far away: nothing of it is drawn.
     const cam = this.game.camera.position;
     const vis = this.nearest(cam.x, cam.z) < (this.game.quality.drawDist ?? 900) + 150;

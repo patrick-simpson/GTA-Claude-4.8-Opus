@@ -106,7 +106,10 @@ export function installSnowCover(on: boolean): void {
     },
     set(this: Hooked, fn: Hook) { this._obc = fn; this._obcW = undefined; },
   });
+  // The key says whether snow went in, so an opted-out material (userData.noSnow) never shares a program with a snowy
+  // one that has the same settings (audit WLD1-BUG-06; fauna/plow/cabView had worked round it with keys of their own).
   proto.customProgramCacheKey = function (this: Hooked): string {
-    return (this._obc ? this._obc.toString() : '') + (this.userData.snowRoad ? '|snowR' : '|snow');
+    const tag = !enabled || this.userData.noSnow ? '|noSnow' : this.userData.snowRoad ? '|snowR' : '|snow';
+    return (this._obc ? this._obc.toString() : '') + tag;
   };
 }

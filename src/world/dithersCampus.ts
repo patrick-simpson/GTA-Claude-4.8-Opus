@@ -373,16 +373,35 @@ function outline(B: Buf, cx: number, cz: number, w: number, d: number, a: number
   ribbon(B, pts, lw, dy, col, true);
 }
 
-/** Boxes round a rotated rectangle for collision: one for a near-axis rectangle, a staircase of boxes otherwise. */
+/**
+ * Boxes inside a rotated rectangle for collision: axis slices that fit inside the footprint (obbSlices.ts; one box
+ * when it is square to the axes). It was each segment's bounding box, which stuck out past the walls by metres at a
+ * steep angle (Dec 5), then the bounding box of any hall within 5.7 degrees of the axes, 2.5-5 m of invisible wedge
+ * past the corners of a 50 m hall (audit WLD1-BUG-01, Dec 6).
+ */
 function collide(game: Game, r: R5, top: number, base: number): void {
-  const a = ((r.a % Math.PI) + Math.PI) % Math.PI, q = Math.min(a, Math.abs(Math.PI - a), Math.abs(a - Math.PI / 2));
-  const c = Math.abs(Math.cos(r.a)), s = Math.abs(Math.sin(r.a));
-  if (q < 0.1) { const hx = (r.w * c + r.d * s) / 2, hz = (r.w * s + r.d * c) / 2; game.col.addBox(r.cx - hx, r.cz - hz, r.cx + hx, r.cz + hz, top, base); return; }
-  // Turned: axis slices that fit inside the footprint (obbSlices.ts). It was each segment's bounding box, which stuck out
-  // past the walls by metres at a steep angle (invisible walls round the turned halls, Dec 5).
   const cs: number[] = [];
   for (const [lx, lz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) cs.push(...rot(r, lx * r.w / 2, lz * r.d / 2));
   obbSlices(cs, (x0, z0, x1, z1) => game.col.addBox(x0, z0, x1, z1, top, base));
+}
+
+/**
+ * The chapel's collision from the model's own plan (tools/blender/campus.py chapel(), model frame: x across, z out of the
+ * front, y from the floor the game sets it on): the nave to its ridge, the fieldstone base 1 m wider all round and 2.2 m
+ * high (the model's steps are drawn only), and the vestry on its side to its eaves. The massing's rectangles left the base
+ * walk-through and stood 2-3 m off the vestry.
+ */
+function chapelSolids(game: Game, h: HeroSpec): void {
+  const c = Math.cos(h.yaw), s = Math.sin(h.yaw);
+  for (const [x0, x1, z0, z1, top] of [[-3.85, 3.85, -10.45, 10.45, 15.1], [-4.85, 4.85, -10.95, 14.05, 2.2], [3.65, 11.65, 5.1, 10.1, 8.4]]) {
+    const cs: number[] = [];
+    let lo = 1e9;
+    for (const [mx, mz] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) {
+      const x = h.x + mx * c + mz * s, z = h.z - mx * s + mz * c;
+      cs.push(x, z); lo = Math.min(lo, groundAt(x, z));
+    }
+    obbSlices(cs, (ax, az, bx, bz) => game.col.addBox(ax, az, bx, bz, h.y + top, lo - 1));
+  }
 }
 
 export function buildDithersCampus(game: Game, mats: CityMaterials, parent: THREE.Object3D): WorldPart {
@@ -498,6 +517,8 @@ export function buildDithersCampus(game: Game, mats: CityMaterials, parent: THRE
     let yTop0 = 0;
     // The library and the chapel are Blender models (dithersHero.ts); the code-built massing stands in until they load.
     const hero = flags & 3 ? { W: C.W, F: C.F, yF: -1e9 } : null;
+    // The chapel model is not the massing's shape (its vestry sits 2-3 m off the second rectangle): chapelSolids() instead.
+    const chapel = !!hero && !(flags & 1);
     if (hero) { C.W = new Buf(); C.F = new Buf(); }
     for (let ri = 0; ri < R.length; ri++) {
       const r = R[ri];
@@ -525,7 +546,7 @@ export function buildDithersCampus(game: Game, mats: CityMaterials, parent: THRE
       if (style === 0 && !lowRise) C.gable(r, yT, (rise = Math.max(2, Math.min(r.w, r.d) * 0.3)));
       else if (style === 4) C.gable(r, yT, (rise = 2.2), 0x7d8890, 0x8f98a2);
       else C.flatRoof(r, yT, style === 3 ? 0xcfc8b8 : 0x44474a, 0.2);
-      collide(game, r, yT + rise, yLo - 1);
+      if (!chapel) collide(game, r, yT + rise, yLo - 1);
       if (ri === 0) {
         const ridge = yT + (style === 0 && !lowRise ? Math.max(2, Math.min(r.w, r.d) * 0.3) : 0);
         if (flags & 8) C.portico(r, yF, fl, h);
@@ -539,7 +560,9 @@ export function buildDithersCampus(game: Game, mats: CityMaterials, parent: THRE
       for (const m of [C.W.mesh(wallMat, true, true), C.F.mesh(solidMat, true, true)]) if (m) { standIns.push(m); grp.add(m); }
       C.W = hero.W; C.F = hero.F;
       const r0 = R[0], c0 = Math.cos(r0.a), s0 = Math.sin(r0.a);
-      heroes.push(flags & 1 ? { name: 'library', x: r0.cx, y: hero.yF, z: r0.cz, yaw: -r0.a } : { name: 'chapel', x: r0.cx, y: hero.yF, z: r0.cz, yaw: Math.atan2(-c0, -s0) });
+      const spec: HeroSpec = flags & 1 ? { name: 'library', x: r0.cx, y: hero.yF, z: r0.cz, yaw: -r0.a } : { name: 'chapel', x: r0.cx, y: hero.yF, z: r0.cz, yaw: Math.atan2(-c0, -s0) };
+      heroes.push(spec);
+      if (spec.name === 'chapel') chapelSolids(game, spec);
     }
   }
 

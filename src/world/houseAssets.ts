@@ -163,7 +163,9 @@ export class Houses {
   private box(m: THREE.Matrix4, x0: number, x1: number, z0: number, z1: number, top: number, y: number, tx: number, tz: number): void {
     const col = this.game.col, p = new THREE.Vector3(), q = new THREE.Vector3();
     p.set(x0, 0, z0).applyMatrix4(m); q.set(x1, 0, z1).applyMatrix4(m);
-    if (Math.abs(tx) > 0.01 && Math.abs(tz) > 0.01) {
+    if (Math.abs(tx) > 1e-6 && Math.abs(tz) > 1e-6) {
+      // Any angle at all: obbSlices gives one box when it is square within 5 cm (a box through two corners of a house
+      // turned half a degree stood past its walls).
       const cs: number[] = [];
       for (const [u, w] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) { p.set(u, 0, w).applyMatrix4(m); cs.push(p.x, p.z); }
       obbSlices(cs, (ax, az, bx, bz) => col.addBox(ax, az, bx, bz, y + top, y - 1));

@@ -245,6 +245,8 @@ export class Launchers implements WorldPart {
   private aimKey = '';
   private fused = false;
   private clock = 0;
+  /** The distance toast after a target hit, counted down in update(). */
+  private later: { t: number; say: () => void } | null = null;
   private btns: HTMLElement | null = null;
   private coarse: boolean | null = null;
   private readonly m4 = new THREE.Matrix4();
@@ -540,6 +542,7 @@ export class Launchers implements WorldPart {
     const g = this.game;
     if (!this.installed && g.player) this.install();
     this.clock += dt;
+    if (this.later && (this.later.t -= dt) <= 0) { const f = this.later.say; this.later = null; f(); }
     for (const s of this.sites) this.animate(s, dt);
     if (this.flight) this.track(dt);
     if (this.mode === 'idle' && this.prompting && g.state !== 'play') { g.hud.prompt(null); this.prompting = false; }
@@ -882,7 +885,8 @@ export class Launchers implements WorldPart {
     // A target hit already had its toast; the distance follows it.
     const delay = f.score >= 0 ? 4.6 : 0;
     const say = (): void => g.hud.toast(`${ft} ft. ${line}${best ? ' A new personal best.' : ''}`, 4.5);
-    if (delay > 0) setTimeout(say, delay * 1000); else say();
+    // On the game's clock, not the wall's: a paused game holds the toast (audit WLD2-BUG-09).
+    if (delay > 0) this.later = { t: delay, say }; else say();
   }
 
   // ── Touch ────────────────────────────────────────────────────────────────────
