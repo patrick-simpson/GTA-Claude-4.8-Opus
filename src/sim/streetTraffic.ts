@@ -216,7 +216,7 @@ export class StreetDrivers {
     const G = this.G, tin = this.outDir(c, far.id, this.p1), ix = -tin.tx, iz = -tin.tz;
     for (const id of far.edges) {
       const o = G.edges[id];
-      if (o === c || !G.canLeave(o, far.id)) continue;
+      if (o === c || o.closed || !G.canLeave(o, far.id)) continue;
       const d = this.outDir(o, far.id, this.p1);
       if (Math.abs(Math.atan2(ix * d.tz - iz * d.tx, ix * d.tx + iz * d.tz)) < 2.55) return true;
     }
@@ -480,18 +480,21 @@ export class StreetDrivers {
       d.nearT = 0.22 + (v.id % 5) * 0.012;
       d.near.length = 0;
       const R = 70 + Math.abs(v.speed) * 1.5;
+      // Not the cars on the road over or under this one (the Thruway's overpasses): no junction, lane change or reverse here
+      // waits for them. (follow() checks 3 m on the live heights; this is looser for a list kept a fifth of a second.)
+      const Y = 4.5;
       for (const o of g.vehicles.list) {
         if (o === v) continue;
         const ox = o.x - v.x, oz = o.z - v.z;
-        if (ox < R && ox > -R && oz < R && oz > -R) d.near.push(o);
+        if (ox < R && ox > -R && oz < R && oz > -R && o.y - v.y < Y && v.y - o.y < Y) d.near.push(o);
       }
       for (const o of host.others) {
         const ox = o.x - v.x, oz = o.z - v.z;
-        if (ox < R && ox > -R && oz < R && oz > -R) d.near.push(o);
+        if (ox < R && ox > -R && oz < R && oz > -R && o.y - v.y < Y && v.y - o.y < Y) d.near.push(o);
       }
       for (const o of host.transit) {
         const ox = o.x - v.x, oz = o.z - v.z;
-        if (ox < R && ox > -R && oz < R && oz > -R) d.near.push(o);
+        if (ox < R && ox > -R && oz < R && oz > -R && o.y - v.y < Y && v.y - o.y < Y) d.near.push(o);
       }
     }
     const sp = v.speed, sh = Math.sin(v.h), ch = Math.cos(v.h), long = v.hl > 3.2;

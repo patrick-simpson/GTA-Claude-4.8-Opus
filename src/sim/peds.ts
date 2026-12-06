@@ -1204,7 +1204,8 @@ export class Peds {
       const lf = dx * m.sh + dz * m.ch, lr = -dx * m.ch + dz * m.sh;
       const al = Math.abs(lf), ar = Math.abs(lr);
       if (al < v.hl + 0.3 && ar < v.hw + 0.3 && Math.abs(v.y - p.y) < 1.5) {
-        if (m.sp > KNOCK) { if (m.ghost) continue; this.knock(w, m); if (!down) return; continue; }
+        // A ghost (a bus, another player's car) knocks nobody down here (its own screen decides that), but it still shoulders people aside.
+        if (m.sp > KNOCK && !m.ghost) { this.knock(w, m); if (!down) return; continue; }
         if (down) continue;
         // Crawling: shouldered aside, not flattened.
         if (v.hw + R - ar < v.hl + R - al) { const s = lr < 0 ? -1 : 1, k = v.hw + R - ar; p.x -= m.ch * k * s; p.z += m.sh * k * s; }
@@ -1348,6 +1349,8 @@ export class Peds {
     let dx = tx - p.x, dz = tz - p.z;
     const d = Math.hypot(dx, dz);
     if (d < 0.02) { p.speed = 0; p.pose = 'stand'; w.vx = w.vz = 0; return d; }
+    // A step of no time (a test's tick(0)) moves nobody, and must not divide by it.
+    if (!(dt > 0)) return d;
     dx /= d; dz /= d;
     if (w.sideT > 0) {
       // Getting nowhere: sidle round whatever it is.

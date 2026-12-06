@@ -317,7 +317,9 @@ export function buildRoute(G: StreetGraph, def: LineDef, light: LightFn): Route 
 
 /** Metres along the loop at lap time tau (seconds, 0..period). */
 export function sAt(r: Route, tau: number): number {
-  const f = Math.max(0, tau) / TS, i = Math.min(r.tab.length - 2, Math.floor(f));
+  const n = r.tab.length;
+  if (n < 2) return 0;
+  const f = Math.min(n - 1, Math.max(0, tau) / TS), i = Math.min(n - 2, Math.floor(f));
   return r.tab[i] + (r.tab[i + 1] - r.tab[i]) * (f - i);
 }
 
@@ -330,12 +332,14 @@ export function poseAt(r: Route, tau: number, o: Pose): Pose {
   o.x = r.px[i] + (r.px[i + 1] - r.px[i]) * u;
   o.z = r.pz[i] + (r.pz[i + 1] - r.pz[i]) * u;
   o.y = r.py[i] + (r.py[i + 1] - r.py[i]) * u;
-  const a = Math.max(0, i - 1), b = Math.min(r.N, i + 2);
+  // The route is a loop (point N is point 0): the chords wrap round the seam rather than shortening at it.
+  const N = r.N, w = (j: number): number => ((j % N) + N) % N;
+  const a = w(i - 1), b = w(i + 2);
   const h0 = Math.atan2(r.px[b] - r.px[a], r.pz[b] - r.pz[a]);
-  const a2 = Math.max(0, i - 2), b2 = Math.min(r.N, i + 3), h1 = Math.atan2(r.px[b2] - r.px[a2], r.pz[b2] - r.pz[a2]);
+  const a2 = w(i - 2), b2 = w(i + 3), h1 = Math.atan2(r.px[b2] - r.px[a2], r.pz[b2] - r.pz[a2]);
   o.h = h0;
   o.steer = Math.max(-1, Math.min(1, -wrap(h1 - h0) * 1.6));
-  o.pitch = Math.atan2(r.py[Math.min(r.N, i + 2)] - r.py[Math.max(0, i - 1)], STEP * 3);
+  o.pitch = Math.atan2(r.py[b] - r.py[a], STEP * 3);
   o.speed = sp; o.s = s; o.tau = tau;
   return o;
 }

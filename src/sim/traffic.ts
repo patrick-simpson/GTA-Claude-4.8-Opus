@@ -1054,9 +1054,10 @@ export class Traffic {
     // One step back, then a fair try at going forward: backing off again at once walks the car backwards up the street.
     if (d.backCool > 0) d.backCool -= dt;
     if (d.stuck > 4 || ((askew || boxedIn) && d.backCool <= 0)) {
-      if (d.stuck > 4) d.jams++;
+      const pinned = d.stuck > 4;
+      if (pinned) d.jams++;
       d.stuck = 0;
-      if (this.rearGap(d, v, sh, ch) > 1.2) { d.back = d.stuck > 4 ? 1.3 : 1; d.backCool = 5; if (askew || boxedIn) d.wait = 0; }
+      if (this.rearGap(d, v, sh, ch) > 1.2) { d.back = pinned ? 1.3 : 1; d.backCool = 5; if (askew || boxedIn) d.wait = 0; }
     }
     let steer = clamp(-err * 1.9, -1, 1);
     if (d.back > 0) {
