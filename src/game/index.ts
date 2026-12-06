@@ -260,7 +260,7 @@ export class ThingsToDo {
     this.racing.abort(); this.derby.abort(); this.pursuit.abort(); this.coop.abort(); this.events.abort();
     this.casino.leave(); this.nightlife.leave(); this.civic.leave();
     this.fishing.stop(); this.autopilot.cancel(); this.tutorial.end();
-    this.convoy.offline(); this.stores.offline(); this.betting.offline();
+    this.convoy.offline(); this.convoy.testResetCooldown(); this.stores.offline(); this.betting.offline();
     this.busy = null;
     save.hold = false;
     this.waypoint = null;

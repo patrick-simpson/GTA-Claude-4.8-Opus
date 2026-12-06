@@ -64,7 +64,7 @@ export class Convoy {
   constructor(private readonly game: Game, private readonly markers: Markers) {
     try { const v = Number(localStorage.getItem(STORE)); if (Number.isFinite(v)) this.lastPaid = v; } catch { /* no storage */ }
     addEventListener('keydown', (e) => {
-      if (!this.game.input.is(e.code, 'convoy') || e.repeat || this.game.state !== 'play' || this.game.photo?.open) return;
+      if (!this.game.input.is(e.code, 'convoy') || e.repeat || this.game.state !== 'play' || this.game.photo?.open || this.game.todo.casino.seat) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       this.press();
@@ -106,6 +106,7 @@ export class Convoy {
     if (this.role === 'lead') { this.stepDown(); return; }
     if (this.role === 'member') { this.leave(); return; }
     if (!link || !link.me()) { this.toast('A convoy needs other players in town. You are offline.', 5); return; }
+    if (t.busy !== null) { this.toast('Not during a mission, job or race: a convoy shares your waypoint, which that is using.', 5); return; }
     let best: Offer | null = null, bd = Infinity;
     const p = this.game.player;
     for (const o of this.offers.values()) {
@@ -363,5 +364,5 @@ export class Convoy {
   }
 
   /** For the tests: forget the pay cooldown. */
-  testResetCooldown(): void { this.lastPaid = -1e12; }
+  testResetCooldown(): void { this.lastPaid = -1e12; try { localStorage.removeItem(STORE); } catch { /* no storage */ } }
 }

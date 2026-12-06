@@ -389,7 +389,7 @@ export class Derby {
       this.setOut(e, !!m.b, now);
     } else if (m.kind === DK.End && from === this.caller) {
       const n = m.bytes.length >> 1, order = m.bytes.slice(0, n), hits = m.bytes.slice(n);
-      order.forEach((id, i) => { const e = this.ents.get(id >= 200 ? id : id); if (e) { e.hits = Math.max(e.hits, hits[i] ?? 0); } });
+      order.forEach((id, i) => { const e = this.ents.get(id); if (e) { e.hits = Math.max(e.hits, hits[i] ?? 0); } });
       this.podium(order);
     }
   }
