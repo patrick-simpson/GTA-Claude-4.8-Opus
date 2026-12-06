@@ -67,6 +67,8 @@ const LEFT_MS = 3000;
 const GHOST_MS = 800;
 /** Somebody who dropped out at the wheel: how long this browser waits to find out it is the host, ms. */
 const STRAY_MS = 3000;
+/** A handed-over car with no answer and a town car of its kind nearer than this (|dx| + |dz|, meters): the same car. */
+const TWIN_REACH = 3;
 /** An asker must be this near the car, as the host sees them (they are shown a little in the past). Meters. */
 const TAKE_REACH = 16;
 const HIT_MS = 1000 / CAR_HIT_HZ;
@@ -91,7 +93,7 @@ export class TownCars {
     /** Guest: cars asked for, granted, refused, and bytes of asking. Host: asked of it, given, refused, and bytes of answers. */
     asks: 0, grants: 0, refusals: 0, askBytes: 0, asked: 0, given: 0, refused: 0, answerBytes: 0,
     /** Cars handed to the host on getting out, and numbers received for them; host: cars stood for a leaver, and for somebody who dropped out. */
-    leaves: 0, lefts: 0, leaveBytes: 0, stood: 0, strays: 0,
+    leaves: 0, lefts: 0, leaveBytes: 0, stood: 0, strays: 0, twins: 0,
     parkHitsSent: 0, parkHitsDone: 0,
     /** Host: why the last ask was refused (for the tests' failure lines). */
     lastRefused: '',
@@ -222,8 +224,9 @@ export class TownCars {
     if (was === 'guest') {
       // This browser's to simulate again: host of the town, or alone.
       for (const s of spots) if (s.v) { vs.setShared(s.v, false); vs.park(s.v); }
-      // (A car handed over and not yet numbered stays here as a private one.)
-      for (const l of this.lefts.values()) if (!l.v.removed) vs.setShared(l.v, false);
+      // (A car handed over and not yet numbered stays here as a private one, unless the old host had already stood it
+      // and its copy has just been taken over with the rest of the town's cars: then that one is the car.)
+      for (const l of this.lefts.values()) this.keepLeft(l.v);
       this.lefts.clear();
       this.force = now === 'host';
       return;
@@ -359,6 +362,8 @@ export class TownCars {
   private stand(kind: VehicleKind, color: number, x: number, z: number, h: number, health: number, wreck = false): number {
     const tr = this.shared.sim, vs = this.game.vehicles;
     if (!tr) return 0;
+    // (The leaver's car, shown rolling on here since they got out (remote.ts coast), is this one from now on.)
+    for (const r of this.remotes.values()) r.endCoastNear(kind, x, z);
     const v = vs.spawn(kind, x, z, h, color);
     v.health = Math.max(0, Math.min(100, health));
     // Burnt out on its player's own browser, which has already told the town of the blast: here it is only what is left.
@@ -486,6 +491,21 @@ export class TownCars {
     if (!this.rolling.some((r) => r.v === v)) this.rolling.push({ v, at: performance.now() });
   }
 
+  /**
+   * A car handed over with no number back: kept here as a private car, or, when one of the town's cars of its kind
+   * already stands in the same place (the host stood it, then changed before its answer came), removed so that there
+   * are not two. (Two solid cars cannot share a place, so one that near is the same car.)
+   */
+  private keepLeft(v: Vehicle): void {
+    const vs = this.game.vehicles;
+    if (v.removed) return;
+    for (const o of vs.list) {
+      if (o === v || o.removed || o.spec.kind !== v.spec.kind || o.driver === 'player') continue;
+      if (Math.abs(o.x - v.x) + Math.abs(o.z - v.z) < TWIN_REACH) { this.stats.twins++; vs.remove(v); return; }
+    }
+    vs.setShared(v, false);
+  }
+
   /** The car this player left has come to rest: it is the town's now. */
   private hand(v: Vehicle, now: number): void {
     const sh = this.shared, tr = sh.sim, mode = sh.mode;
@@ -525,9 +545,10 @@ export class TownCars {
         else if (now - g.at > UNUSED_MS) { this.granted = null; g.v.driver = null; this.exited(g.v); }
       }
       for (const [t, l] of this.lefts) if (now - l.at > LEFT_MS) {
-        // No answer (an older host, or the host changed in that moment): it stays here as a private car, as before this step.
+        // No answer (an older host, or the host changed in that moment): it stays here as a private car, as before this step,
+        // unless the town's frames already show it (the old host stood it and its answer was lost in the change).
         this.lefts.delete(t);
-        if (!l.v.removed) vs.setShared(l.v, false);
+        this.keepLeft(l.v);
       }
       // A parked car here is the host's to dent; whatever this browser's own guns did to it is undone a few at a time.
       const spots = this.spots;

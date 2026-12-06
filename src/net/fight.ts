@@ -405,8 +405,9 @@ export class TownFight implements WeaponsNet {
     for (const f of this.flights) if (f.live && f.from === m.id && (!first || f.t > first.t)) first = f;
     if (first) { first.live = false; first.mesh.visible = false; }
     if (m.radius > BLAST_MAX_R || m.damage > BLAST_MAX_DMG || m.radius <= 0) return;
-    // The host's may be anywhere in town (its cars burn round every player). A guest's is its own rocket or its own car.
-    if (m.id !== this.conn.host && r.seen && Math.hypot(m.x - r.x, m.z - r.z) > BLAST_REACH) return;
+    // The host's may be anywhere in town (its cars burn round every player). A guest's is its own rocket or its own car,
+    // so a guest that has not been seen anywhere yet has set off nothing.
+    if (m.id !== this.conn.host && (!r.seen || Math.hypot(m.x - r.x, m.z - r.z) > BLAST_REACH)) return;
     // No more of them than one player can set off: four at once, then one every half second.
     let b = this.blastBudgets.get(m.id);
     if (!b) this.blastBudgets.set(m.id, b = { left: 4, at: now });

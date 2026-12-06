@@ -124,6 +124,8 @@ export class Net {
   readonly isBot: boolean;
   /** State frames sent, apart from the totals in conn.sent. */
   statesSent = 0;
+  /** Messages from the others that threw in their handler (each dropped on its own; the first few are logged). */
+  badGot = 0;
 
   private readonly out = blankPlayerState();
   private readonly last = blankPlayerState();
@@ -165,9 +167,9 @@ export class Net {
     c.bot = hostBotPass();
     this.isBot = c.bot !== '';
     c.onWelcome = (m) => this.welcome(m);
-    c.onMsg = (m) => this.msg(m);
+    c.onMsg = (m) => { try { this.msg(m); } catch (e) { this.bad(`message ${m.t}`, e); } };
     onMyLook(() => { this.lookDue = true; });
-    c.onFrame = (b) => this.frame(b);
+    c.onFrame = (b) => { try { this.frame(b); } catch (e) { this.bad(`frame ${frameKind(b)}`, e); } };
     c.onDown = () => { this.town.down(); this.clear(); };
     c.onChange = () => this.showNote();
     this.shared = new SharedTraffic(game, c, this.remotes);
@@ -199,6 +201,12 @@ export class Net {
     // A paused game simulates nothing, so it says at once that it cannot host (and, on resuming, that it can again).
     // The others are told at once too (the Paused flag in the next state frame).
     game.on('pause', () => { this.perfAt = 0; this.stateAt = 0; });
+    // So does a hidden tab (its game loop stops too): said the moment it hides, not at the next PERF_INTERVAL_MS, or a
+    // host that tabs out freezes everybody's traffic for up to 5 s before the service moves the job. Back in view, it
+    // says at once that it can host again.
+    if (c.status !== 'off') {
+      document.addEventListener('visibilitychange', () => { this.perfAt = 0; this.pump(performance.now()); c.flush(); });
+    }
     // Pause is no shield: refused while wanted at PAUSE_HEAT or more, or within PAUSE_HIT_S of being hurt, when
     // anybody else is in town (alone it is the menu it always was).
     game.pauseGuard = () => this.pauseRefusal();
@@ -306,6 +314,7 @@ export class Net {
     this.snow.refresh();
     this.stores.refresh();
     this.derby.refresh();
+    this.crew.refresh();
   }
 
   private drop(id: number): void {
@@ -373,6 +382,14 @@ export class Net {
     else if (m.t === 'name' && 'id' in m) this.remotes.get(m.id)?.rename(m.name.slice());
     else if (m.t === 'fact' || m.t === 'host') { this.town.msg(m); if (m.t === 'fact') { this.race.fact(m.k, m.v); this.built.fact(m.k, m.v); this.pursuit.fact(m.k, m.v); this.derby.fact(m.k, m.v); } }
     this.showCount();
+  }
+
+  /**
+   * A message from another browser (or the service) whose handler threw. Each is dropped on its own, so that a malformed or unexpected one costs only itself: it cannot stop
+   * the socket's handler or reach the page as an error. Counted in info().got.bad.
+   */
+  private bad(what: string, e: unknown): void {
+    if (++this.badGot <= 5) console.warn(`net: dropped a ${what} that failed to apply`, e);
   }
 
   private frame(buf: ArrayBuffer): void {
@@ -681,7 +698,7 @@ export class Net {
       home: c.home, lookups: c.lookups, probes: c.probes, moves: c.moves, redirects: c.redirects,
       service: c.service, notice: this.noteKind, noteText: this.noteShown, seats: c.seats,
       resumeAt: c.resumeAt, restUntil: c.restUntil, retryAt: c.status === 'full' ? c.retryAt : 0,
-      sent: { ...c.sent, states: this.statesSent }, got: { ...c.got },
+      sent: { ...c.sent, states: this.statesSent }, got: { ...c.got, bad: this.badGot },
       // traffic: mode ('local' | 'host' | 'guest'), World frames and bytes sent and received, and the shared cars with their numbers.
       traffic: this.shared.info(),
       // cars: the parked places (how many, how many the town counts as empty) and the counts of asking, granting and leaving.

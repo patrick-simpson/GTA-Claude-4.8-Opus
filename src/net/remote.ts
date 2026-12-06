@@ -54,6 +54,13 @@ const MOVE_MS = 100;
 const KEEP = 12;
 /** Labels: full strength to here, gone by there (meters from the camera). */
 const LABEL_NEAR = 45, LABEL_FAR = 60;
+/**
+ * A car its driver has just got out of. Their browser hands it to the town only once it stands still, or after
+ * cars.ts ROLL_MS (5 s) rolling, and the town's copy reaches this screen a moment after that; meanwhile it rolls on here
+ * by itself, slowing at COAST_DECEL (m/s^2), until a town car of its kind is near it (COAST_TWIN, |dx| + |dz| metres),
+ * or COAST_MS have passed. Before this it vanished the moment they stepped out.
+ */
+const COAST_MS = 7000, COAST_DECEL = 4, COAST_TWIN = 6;
 
 /**
  * Stage 3, step 4: what a car's 16 steps of damage look like on a browser that is only shown it (a guest's copy of
@@ -230,6 +237,10 @@ export class Remote {
 
   private person: Person | null = null;
   private car: Vehicle | null = null;
+  /** The car they have just got out of, rolling on here until the town's copy of it arrives (COAST_MS). */
+  private coast: { v: Vehicle; at: number; sp: number } | null = null;
+  /** Cars shown rolling on after their driver got out, and how many of those the town's copy took over. */
+  static readonly coasts = { begun: 0, twinned: 0 };
   private readonly label: THREE.Sprite;
   private readonly tagCv = document.createElement('canvas');
   private tagTex: THREE.CanvasTexture;
@@ -557,6 +568,7 @@ export class Remote {
     // after them). The tag goes where they were drawn, not where they will be next, or it runs ahead of its owner.
     if (this.placed) this.tag(eye, night);
     this.sample(now, dt);
+    if (this.coast) this.coastOn(now, dt);
     const c = this.cur, g = this.game;
     this.x = c.x; this.y = c.y; this.z = c.z; this.h = c.yaw;
     this.mode = c.mode;
@@ -604,7 +616,12 @@ export class Remote {
         if (!this.placed) { this.placed = true; this.tag(eye, night); }
         return;
       }
-      if (!this.car) this.car = g.vehicles.ghost(kind, c.color);
+      if (!this.car) {
+        // (Back in the car they had just got out of: the same one, not a second.)
+        const co = this.coast;
+        if (co && co.v.spec.kind === kind && Math.abs(co.v.x - c.x) + Math.abs(co.v.z - c.z) < COAST_TWIN) { this.car = co.v; co.v.driver = 'ai'; this.coast = null; }
+        else this.car = g.vehicles.ghost(kind, c.color);
+      }
       const car = this.car;
       // Stage 3, step 4: as bent as its owner's browser says, which is what makes it steam, smoke and burn here.
       showDamage(car, c.damage);
@@ -624,7 +641,7 @@ export class Remote {
       per.x = c.x; per.y = c.y; per.z = c.z; per.h = c.yaw; per.pose = 'sit'; per.speed = 0;
       top = SPECS[kind].height + 0.3;
     } else {
-      if (this.car) { this.drop(); }
+      if (this.car) this.letGo(now);
       this.damage = 0;
       per.visible = true;
       const rags = g.people.rag, rt = now - INTERP_MS;
@@ -682,6 +699,50 @@ export class Remote {
 
   private readonly seat = new THREE.Vector3();
   /** Take down whatever this player's ghost vehicle is (a car, or a boat). */
+  /** Out of the car (on foot now): a boat goes at once; a car rolls on by itself until the town's copy arrives. */
+  private letGo(now: number): void {
+    const v = this.car;
+    if (!v || isBoatKind(v.spec.kind)) { this.drop(); return; }
+    this.endCoast();
+    this.coast = { v, at: now, sp: v.vx * Math.sin(v.h) + v.vz * Math.cos(v.h) };
+    v.driver = null;
+    this.car = null;
+    Remote.coasts.begun++;
+  }
+
+  private coastOn(now: number, dt: number): void {
+    const co = this.coast, g = this.game;
+    if (!co) return;
+    const v = co.v;
+    if (now - co.at > COAST_MS) { this.endCoast(); return; }
+    // The town's copy has arrived (a shared car on a guest's screen, the host's own standing of it on the host's).
+    for (const o of g.vehicles.list) {
+      if (o.spec.kind === v.spec.kind && !o.removed && Math.abs(o.x - v.x) + Math.abs(o.z - v.z) < COAST_TWIN) {
+        Remote.coasts.twinned++; this.endCoast(); return;
+      }
+    }
+    const d = COAST_DECEL * dt;
+    co.sp = co.sp > d ? co.sp - d : co.sp < -d ? co.sp + d : 0;
+    const x = v.x + Math.sin(v.h) * co.sp * dt, z = v.z + Math.cos(v.h) * co.sp * dt;
+    // (On the ground under it, not at the height it had where they got out.)
+    const y = co.sp !== 0 ? groundAt(x, z) : v.y;
+    g.vehicles.ghostPose(v, x, y, z, v.h, v.pitch, v.roll, 0, co.sp, co.sp !== 0, false, dt);
+  }
+
+  /** Stop showing the car they got out of (the town's copy has it, or it is about to stand where this one is). */
+  endCoast(): void {
+    const co = this.coast;
+    if (!co) return;
+    this.coast = null;
+    this.game.vehicles.unghost(co.v);
+  }
+
+  /** The car they got out of, if it is of this kind and about here, is the one being stood now (cars.ts, the host). */
+  endCoastNear(kind: VehicleKind, x: number, z: number): void {
+    const co = this.coast;
+    if (co && co.v.spec.kind === kind && Math.abs(co.v.x - x) + Math.abs(co.v.z - z) < COAST_TWIN * 2) { Remote.coasts.twinned++; this.endCoast(); }
+  }
+
   private drop(): void {
     const v = this.car, g = this.game;
     if (!v) return;
@@ -722,6 +783,7 @@ export class Remote {
     const g = this.game;
     if (this.person) { g.people.remove(this.person); this.person = null; }
     if (this.car) { this.drop(); }
+    this.endCoast();
     g.scene.remove(this.label);
     g.scene.remove(this.sayLabel);
     this.sayTex?.dispose();
